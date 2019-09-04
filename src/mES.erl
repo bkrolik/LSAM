@@ -1,0 +1,447 @@
+%%%-------------------------------------------------------------------
+%%% @author rmikhailov
+%%% @copyright (C) 2019, <nexVortex, Inc.>
+%%%
+%%%  The copyright notice above does not evidence any
+%%%  actual or intended publication of such source code.
+%%%  The code contains nexVortex Confidential Restricted Information.
+%%%
+%%% @doc
+%%% The API that is used to manage iptables and routing rules for mES tunnels
+%%% @end
+%%% Created : 15. Aug 2019 10:20 AM
+%%%-------------------------------------------------------------------
+-module(mES).
+-author("rmikhailov").
+
+-behaviour(gen_server).
+
+-include("lsam.hrl").
+-include("log.hrl").
+
+
+%% API
+-export([
+  start_link/0,
+
+  start/0,
+  restart/0,
+
+  get_dns_tun/1,
+
+  get_tun_in/1,
+  close_tun_in/1,
+
+  get_tun_out/1,
+  close_tun_out/1
+]).
+
+%% gen_server callbacks
+-export([init/1,
+  handle_call/3,
+  handle_cast/2,
+  handle_info/2,
+  terminate/2,
+  code_change/3]).
+
+-define(SERVER, ?MODULE).
+
+-type state() :: #{}.
+
+%%%===================================================================
+%%% API
+%%%===================================================================
+
+%%--------------------------------------------------------------------
+%% @doc
+%% Starts the server
+%%
+%% @end
+%%--------------------------------------------------------------------
+-spec(start_link() ->
+  {ok, Pid :: pid()} | ignore | {error, Reason :: term()}).
+start_link() ->
+  gen_server:start_link({local, ?SERVER}, ?MODULE, [], []).
+
+%%--------------------------------------------------------------------
+start() ->
+  gen_server:cast(?SERVER, {setup_services, placeholder}).
+
+restart() ->
+  gen_server:cast(?SERVER, reset).
+
+%%--------------------------------------------------------------------
+-spec(get_dns_tun(DnsTunIP :: list()) ->
+  {ok, TunRef :: pid()} | {error, Reason :: term()}).
+get_dns_tun(DnsTunIP) when is_list(DnsTunIP) ->
+  gen_server:call(?SERVER, {get_dns_tun, DnsTunIP});
+
+get_dns_tun(DnsTunIP) ->
+  ?WARNING("wrong DNS TUN interface IP format:~p", [DnsTunIP]),
+  {error, wrong_ip}.
+
+%%--------------------------------------------------------------------
+-spec(get_tun_in(SvcId :: integer()) ->
+  {ok, TunRef :: pid()} | {error, Reason :: term()}).
+get_tun_in(SvcId) ->
+  gen_server:call(?SERVER, {get_tun_in, SvcId}).
+
+-spec(close_tun_in({TunRef :: pid(), SvcId :: integer()}) -> ok).
+close_tun_in(Data) ->
+  gen_server:call(?SERVER, {close_tun_in, Data}).
+
+%%--------------------------------------------------------------------
+-spec(get_tun_out(SvcId :: integer()) ->
+  {ok, TunRef :: pid()} | {error, Reason :: term()}).
+get_tun_out(SvcId) ->
+  gen_server:call(?SERVER, {get_tun_out, SvcId}).
+
+-spec(close_tun_out({TunRef :: pid(), SvcId :: integer()}) -> ok).
+close_tun_out(Data) ->
+  gen_server:call(?SERVER, {close_tun_out, Data}).
+
+%%%===================================================================
+%%% gen_server callbacks
+%%%===================================================================
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% Initializes the server
+%%
+%% @spec init(Args) -> {ok, State} |
+%%                     {ok, State, Timeout} |
+%%                     ignore |
+%%                     {stop, Reason}
+%% @end
+%%--------------------------------------------------------------------
+-spec(init(Args :: term()) ->
+  {ok, State :: state()} | {ok, State :: state(), timeout() | hibernate} |
+  {stop, Reason :: term()} | ignore).
+init([]) ->
+  process_flag(trap_exit, true),
+  ?INFO("mES server is started"),
+  DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
+%%  gen_server:cast(?SERVER, {setup_services, placeholder}),
+%%  gen_server:cast(?SERVER, mES_config_services),
+%%  gen_server:cast(?SERVER, create_dns_tun),
+  {ok, #{?DNS_TUN_NAME => DnsTunName, ?DNS_TUN_CONFIGURED => false}}.
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% Handling call messages
+%%
+%% @end
+%%--------------------------------------------------------------------
+-spec(handle_call(Request :: term(), From :: {pid(), Tag :: term()},
+    State :: state()) ->
+  {reply, Reply :: term(), NewState :: state()} |
+  {reply, Reply :: term(), NewState :: state(), timeout() | hibernate} |
+  {noreply, NewState :: state()} |
+  {noreply, NewState :: state(), timeout() | hibernate} |
+  {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
+  {stop, Reason :: term(), NewState :: state()}).
+handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := false, ?DNS_TUN_REF := DnsTunRef} = State) ->
+  ?INFO("handover DNS TUN interface control to:~p(~p)", [?DNS_TUN_MONITOR, From]),
+  Reply =
+    case tuncer:controlling_process(DnsTunRef, Pid) of
+      ok ->
+        DnsTunRouting = [
+          "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";",
+          "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK
+        ],
+        Res = os:cmd(DnsTunRouting),
+        ?INFO("get_dns_tun request routing result:~p", [Res]),
+        {ok, DnsTunRef};
+      Error ->
+        ?WARNING("can't handover DNS TUN to:~p", [From]),
+        {error, Error}
+    end,
+  {reply, Reply, State#{?DNS_TUN_CONFIGURED => true}};
+
+handle_call({get_dns_tun, _DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := true, ?DNS_TUN_REF := DnsTunRef} = State) ->
+  ?INFO("handover DNS TUN interface control to:~p(~p)", [?DNS_TUN_MONITOR, From]),
+  Reply =
+    case tuncer:controlling_process(DnsTunRef, Pid) of
+      ok ->
+        {ok, DnsTunRef};
+      Error ->
+        ?WARNING("can't handover DNS TUN to:~p", [From]),
+        {error, Error}
+    end,
+  {reply, Reply, State};
+
+handle_call({get_tun_in, SvcId}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunName} = State) ->
+  ?INFO("get_tun_in request from:~p, SvcId:~p}", [From, SvcId]),
+  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcId),
+  TunRef =
+    case tuncer:create("in_"++TunIf, [tun, no_pi, {active, false}]) of
+      {ok, Ref} ->
+        ?INFO("TUN In interface:~p is created", [SvcId]),
+        Ref;
+      Error1 ->
+        ?WARNING("can't create TUN In interface:~p error:~p", [SvcId, Error1]),
+        undefined
+    end,
+  Reply =
+    case tuncer:controlling_process(TunRef, Pid) of
+      ok ->
+        TunIP = num_to_ip(SvcId),
+%%        IpsetCmd = [
+%%          "ipset -! n d", SvcIdStr, ";"  % create ipset tables that are used in iptables
+%%          "ipset -! n s", SvcIdStr, ";"
+%%        ],
+        StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
+        DynFltr = ["-m set --match-set d", IpSet, " dst", build_filter()],
+        IpTabCmd = [
+          "ip link set up dev in_", TunIf, ";"
+          "sysctl -w net.ipv4.conf.in_", TunIf, ".rp_filter=0", ";"
+          "iptables -t nat -A mES_TUN -o in_", TunIf, " -j SNAT --to-source ", TunIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+          "iptables -t mangle -A mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
+          "iptables -t mangle -A mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
+        ],
+        RtCmd = [
+          "ip route add default dev in_", TunIf, " table ", RtTbl, ";",
+          "ip rule add from ", TunIP, " iif ", DnsTunName, " lookup ", RtTbl, ";",
+          "ip rule add fwmark ", Mark, " lookup ", RtTbl, ";"
+        ],
+        Res = os:cmd([IpTabCmd, RtCmd, "conntrack -F"]),
+        ?INFO("get_tun_in request routing result:~p", [Res]),
+%%        os:cmd([IpsetCmd, IpTabCmd, RtCmd]),
+        ?INFO("TUN In interface:~p is handouted to:~p", [SvcId, From]),
+        {ok, TunRef};
+      Error2 ->
+        ?WARNING("can't handout TUN IN interface:~p to:~p", [SvcId, From]),
+        {error, Error2}
+    end,
+  {reply, Reply, State};
+
+handle_call({get_tun_out, SvcId}, {Pid, _Tag} = From, State) ->
+  ?INFO("get_tun_out request from:~p, SvcId:~p}", [From, SvcId]),
+  TunIf = integer_to_list(SvcId),
+  TunRef =
+    case tuncer:create("out_"++TunIf, [tun, no_pi, {active, false}]) of
+      {ok, Ref} ->
+        ?INFO("TUN Out interface:~p is created", [SvcId]),
+        Ref;
+      Error1 ->
+        ?WARNING("can't create TUN Out interface:~p error:~p", [SvcId, Error1]),
+        undefined
+    end,
+  Reply =
+    case tuncer:controlling_process(TunRef, Pid) of
+      ok ->
+        TunIP = num_to_ip(SvcId),
+        RtCmd = [
+          "ip link set up dev out_", TunIf, ";"
+          "sysctl -w net.ipv4.conf.out_", TunIf, ".rp_filter=0", ";"
+          "ip ru del to ", TunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+          "ip ru del to ", TunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+          "ip ru add to ", TunIP, " iif out_", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
+        ],
+        Res = os:cmd(RtCmd),
+        ?INFO("get_tun_out request routing result:~s", [Res]),
+        ?INFO("TUN Out interface:~p is handouted to:~p", [SvcId, From]),
+        {ok, TunRef};
+      Error2 ->
+        ?WARNING("can't handout TUN Out interface:~p to:~p", [SvcId, From]),
+        {error, Error2}
+    end,
+  {reply, Reply, State};
+
+handle_call(Request, From, State) ->
+  ?WARNING("GOT UNEXPECTED REQUEST::~p, FROM::~p, STATE::~p", [Request, From, State]),
+  {reply, ok, State}.
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% Handling cast messages
+%%
+%% @end
+%%--------------------------------------------------------------------
+-spec(handle_cast(Request :: term(), State :: state()) ->
+  {noreply, NewState :: state()} |
+  {noreply, NewState :: state(), timeout() | hibernate} |
+  {stop, Reason :: term(), NewState :: state()}).
+handle_cast(reset, _State) ->
+  ?INFO("mES server is re-started"),
+  DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
+  {noreply, #{?DNS_TUN_NAME => DnsTunName, ?DNS_TUN_CONFIGURED => false}};
+
+handle_cast({setup_services, _BinarySvcDefJsonData}, State) ->
+  ?INFO("CONFIGURING Service Defenitions"),
+%%  PrivPath = code:priv_dir(?APP),
+%%  os:cmd([
+%%    "ip rule save > ", filename:join([PrivPath, ?RT_RULES_SAVE]), ";"
+%%    "iptables-save > ", filename:join([PrivPath, ?IPTABLES_SAVE]), ";"
+%%  ]),
+  {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
+  {ok, SvcDefList, _} = jsone:try_decode(BinarySvcDefJsonData),
+  conf_svc_as_aot(SvcDefList),
+  gen_server:cast(?SERVER, create_dns_tun),
+  {noreply, State#{?SVC_DEF => SvcDefList}};
+
+handle_cast(create_dns_tun, #{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF := SvcDefList} = State) ->
+  DnsTunRef =
+    case tuncer:create(DnsTunName, [tun, no_pi, {active, true}]) of
+      {ok, Ref} ->
+%%        ok = persist(Ref, true),
+        TunRouting = [
+          "ip link set up dev ", DnsTunName, ";"
+          "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0", ";"
+          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";",
+          "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";",
+          "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";",
+          "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+        ],
+        Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
+        ?INFO("DNS TUN interface is added ref:~p, routing result:~s", [Ref, Res]),
+        Ref;
+      Error ->
+        ?WARNING("can't create DNS TUN interface:~p error:~p", [DnsTunName, Error]),
+        undefined
+    end,
+  {noreply, State#{?DNS_TUN_REF => DnsTunRef}};
+
+handle_cast({close_tun_in, {TunRef, SvcId}}, #{?DNS_TUN_NAME := DnsTunName} = State) ->
+  SvcIdStr = integer_to_list(SvcId),
+  Mark = RtTbl = TunIf = SvcIdStr,
+  TunIP = num_to_ip(SvcId),
+  StaticFltr = ["-m set --match-set s", SvcIdStr, " dst", build_filter()],
+  DynFltr = ["-m set --match-set d", SvcIdStr, " dst", build_filter()],
+  IpTabCmd = [
+    "iptables -t nat -D mES_TUN -o in_", TunIf, " -j SNAT --to-source ", TunIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+    "iptables -t mangle -D mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
+    "iptables -t mangle -D mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
+  ],
+  RtCmd = [
+    "ip rule del from ", TunIP, " iif ", DnsTunName, " lookup ", RtTbl, ";",
+    "ip rule del fwmark ", Mark, " lookup ", RtTbl, ";",
+    "ip route del default dev in_", TunIf, " table ", RtTbl, ";"
+  ],
+  Res = os:cmd([RtCmd, IpTabCmd, "conntrack -F"]),
+  tuncer:destroy(TunRef),
+  ?INFO("close_dns_in request for service id:~p, result:~s", [SvcId, Res]),
+  {noreply, State};
+
+handle_cast({close_tun_out, {TunRef, SvcId}}, State) ->
+  SvcIdStr = integer_to_list(SvcId),
+  TunIP = num_to_ip(SvcId),
+  RtCmd = [
+    "ip ru del to ", TunIP, " iif out_", SvcIdStr, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip ru add to ", TunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+    "ip ru add to ", TunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+  ],
+  Res = os:cmd(RtCmd),
+  tuncer:destroy(TunRef),
+  ?INFO("close_dns_in request for service id:~p, result:~s", [SvcId, Res]),
+  {noreply, State};
+
+handle_cast(Request, State) ->
+  ?WARNING("GOT UNEXPECTED REQUEST::~p, STATE::~p", [Request, State]),
+  {noreply, State}.
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% Handling all non call/cast messages
+%%
+%% @spec handle_info(Info, State) -> {noreply, State} |
+%%                                   {noreply, State, Timeout} |
+%%                                   {stop, Reason, State}
+%% @end
+%%--------------------------------------------------------------------
+-spec(handle_info(Info :: timeout() | term(), State :: state()) ->
+  {noreply, NewState :: state()} |
+  {noreply, NewState :: state(), timeout() | hibernate} |
+  {stop, Reason :: term(), NewState :: state()}).
+handle_info(Info, State) ->
+  ?WARNING("GOT UNEXPECTED EVENT::~p, STATE::~p", [Info, State]),
+  {noreply, State}.
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% This function is called by a gen_server when it is about to
+%% terminate. It should be the opposite of Module:init/1 and do any
+%% necessary cleaning up. When it returns, the gen_server terminates
+%% with Reason. The return value is ignored.
+%%
+%% @spec terminate(Reason, State) -> void()
+%% @end
+%%--------------------------------------------------------------------
+-spec(terminate(Reason :: (normal | shutdown | {shutdown, term()} | term()),
+    State :: state()) -> term()).
+terminate(_Reason, _State) ->
+%%  PrivPath = code:priv_dir(?APP),
+%%  os:cmd([
+%%    "ip rule flush; ip rule restore < ", filename:join([PrivPath, ?RT_RULES_SAVE]), ";"
+%%    "iptables-restore ", filename:join([PrivPath, ?IPTABLES_SAVE]), ";"
+%%  ]),
+  ok.
+
+%%--------------------------------------------------------------------
+%% @private
+%% @doc
+%% Convert process state when code is changed
+%%
+%% @spec code_change(OldVsn, State, Extra) -> {ok, NewState}
+%% @end
+%%--------------------------------------------------------------------
+-spec(code_change(OldVsn :: term() | {down, term()}, State :: state(),
+    Extra :: term()) ->
+  {ok, NewState :: state()} | {error, Reason :: term()}).
+code_change(_OldVsn, State, _Extra) ->
+  {ok, State}.
+
+%%%===================================================================
+%%% Internal functions
+%%%===================================================================
+
+conf_svc_as_aot([]) -> ok;
+conf_svc_as_aot([#{?SVC_DEF_ID := SvcId, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := true}} | Tail]) ->
+  SvcIdStr = integer_to_list(SvcId),
+  IpsetCmd = [
+    "ipset -! n d", SvcIdStr, ";"  % create ipset tables that are used in iptables
+    "ipset -! n s", SvcIdStr, ";"
+  ],
+  os:cmd(IpsetCmd),
+  conf_svc_as_aot(Tail);
+conf_svc_as_aot([#{?SVC_DEF_ID := SvcId, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := false}} | Tail]) ->
+  SvcIdStr = integer_to_list(SvcId),
+  StaticFltr = ["-m set --match-set s", SvcIdStr, " dst", build_filter()],
+  DynFltr = ["-m set --match-set d", SvcIdStr, " dst", build_filter()],
+  IpsetCmd = [
+    "ipset -! n d", SvcIdStr, ";"  % create ipset tables that are used in iptables
+    "ipset -! n s", SvcIdStr, ";"
+  ],
+  IpTabCmd =
+    [
+      "iptables -t filter -D mES_TUN -i lan0 -o wan+ ", StaticFltr, " -j REJECT --reject-with icmp-admin-prohibited;",
+      "iptables -t filter -D mES_TUN -i lan0 -o wan+ ", DynFltr, " -j REJECT --reject-with icmp-admin-prohibited;"
+    ],
+  os:cmd([IpsetCmd, IpTabCmd]),
+  conf_svc_as_aot(Tail).
+
+%--------------------------------------------------------------------
+fwd_svc_dns([]) -> [];
+fwd_svc_dns([#{?SVC_DEF_ID := SvcId} | Tail]) ->
+  TunIP = num_to_ip(SvcId),
+  [
+    "ip rule add to ", TunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", TunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+    | fwd_svc_dns(Tail)
+  ].
+
+%--------------------------------------------------------------------
+num_to_ip(Num) ->
+  B1 = (Num band 2#11111111000000000000000000000000) bsr 24,
+  B2 = (Num band 2#00000000111111110000000000000000) bsr 16,
+  B3 = (Num band 2#00000000000000001111111100000000) bsr 8,
+  B4 = (Num band 2#00000000000000000000000011111111),
+  inet:ntoa({B1, B2, B3, B4}).
+
+%--------------------------------------------------------------------
+build_filter() -> [].

@@ -1,0 +1,26 @@
+{"1.1.0",
+[{<<"gen_icmp">>,
+  {git,"https://github.com/msantos/gen_icmp.git",
+       {ref,"837fc46b25b36f6c61d353494bbfa3eafce18942"}},
+  0},
+ {<<"goldrush">>,{pkg,<<"goldrush">>,<<"0.1.9">>},1},
+ {<<"jsone">>,
+  {git,"https://github.com/sile/jsone.git",
+       {ref,"da850bda9ffc144035af32e490e976fb3dd0fd6a"}},
+  0},
+ {<<"lager">>,
+  {git,"https://github.com/erlang-lager/lager.git",
+       {ref,"27a075b0c488a9d334fc7a98b412c6bcf217be89"}},
+  0},
+ {<<"pkt">>,
+  {git,"git://github.com/msantos/pkt.git",
+       {ref,"c9435223391c1757dfbe439ea784b48b5427e009"}},
+  0},
+ {<<"procket">>,
+  {git,"git://github.com/msantos/procket.git",
+       {ref,"fd2c23f07e6950f3019bfafa28d15e66b310f402"}},
+  0}]}.
+[
+{pkg_hash,[
+ {<<"goldrush">>, <<"F06E5D5F1277DA5C413E84D5A2924174182FB108DABB39D5EC548B27424CD106">>}]}
+].

@@ -1,0 +1,43 @@
+[
+  {
+    "name": "lan0",
+    "configurationMode": "static",
+    "primaryIPAddress": "192.168.0.1",
+    "secondaryIPAddresses": null,
+    "netmask": "255.255.255.0",
+    "gateway": null,
+    "DNSServers": []
+  },
+  {
+    "name": "wan1",
+    "configurationMode": "static",
+    "primaryIPAddress": "66.23.136.135",
+    "secondaryIPAddresses":
+    [
+      "66.23.136.136",
+      "66.23.136.137"
+    ],
+    "netmask": "255.255.255.240",
+    "gateway": "66.23.136.129",
+    "DNSServers":
+    [
+      "208.67.222.222",
+      "208.67.220.220",
+      "8.8.8.8"
+    ]
+  },
+  {
+    "name": "wan2",
+    "configurationMode": "dhcp",
+    "primaryIPAddress": null,
+    "secondaryIPAddresses": [],
+    "netmask": null,
+    "gateway": null,
+    "DNSServers":
+    [
+      "208.67.222.222",
+      "208.67.220.220",
+      "8.8.8.8"
+    ]
+  }
+]

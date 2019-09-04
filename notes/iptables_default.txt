@@ -1,0 +1,47 @@
+# The default iptables that is set before LSAM started
+# BEGIN
+*raw
+:PREROUTING ACCEPT
+:OUTPUT ACCEPT
+COMMIT
+
+*nat
+:PREROUTING ACCEPT
+:INPUT ACCEPT
+:OUTPUT ACCEPT
+:POSTROUTING ACCEPT
+-A POSTROUTING -o wan1 -j MASQUERADE
+-A POSTROUTING -o wan2 -j MASQUERADE
+COMMIT
+
+*mangle
+:PREROUTING ACCEPT
+:INPUT ACCEPT
+:FORWARD ACCEPT
+:OUTPUT ACCEPT
+:POSTROUTING ACCEPT
+COMMIT
+
+*filter
+:INPUT DROP
+:FORWARD DROP
+:OUTPUT DROP
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p tcp --tcp-flags SYN,ACK ACK -j ACCEPT
+-A INPUT -p icmp --icmp-type 8 -m limit --limit 1/sec -j ACCEPT
+-A INPUT -p icmp --icmp-type 8 -j DROP
+-A INPUT -p udp --sport 53 -j ACCEPT
+-A INPUT -p tcp --sport 53 -j ACCEPT
+-A INPUT -p udp --sport 123 -j ACCEPT
+-A INPUT -p tcp --dport 63910 -j ACCEPT
+-A INPUT -p udp --dport 63961 -j ACCEPT
+-A INPUT -p tcp --dport 63980 -j ACCEPT
+-A INPUT -p tcp --dport 63922 --tcp-flags FIN,SYN,RST,ACK SYN -m limit --limit 1/sec --limit-burst 10 -j ACCEPT
+-A INPUT -p tcp --dport 63922 --tcp-flags FIN,SYN,RST,ACK SYN -j DROP
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -o lan0 -j ACCEPT
+-A OUTPUT -o wan1 -j ACCEPT
+-A OUTPUT -o wan2 -j ACCEPT
+COMMIT
+# END
