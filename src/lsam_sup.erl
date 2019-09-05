@@ -153,7 +153,7 @@ init([]) ->
 
 %% Create a symlinks on hook-scripts in ./priv/ to /etc/dhcp/dhclient-exit-hooks.d/ and /etc/network/if-up.d/
 apply_network_hooks() ->
-  {ok, AppName} = application:get_application(),
+  {ok, AppName} = application:get_application(self()),
   PrivPath = code:priv_dir(AppName),
   file:delete([?DHCP_HOOK_DIR, "lsam"]),
   Result2 = file:make_symlink(filename:join([PrivPath, ?DHCP_HOOK_NAME]), [?DHCP_HOOK_DIR, "lsam"]),
