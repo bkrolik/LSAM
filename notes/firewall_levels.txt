@@ -1,0 +1,131 @@
+The requirement to the firewall says that there is an option of the firewall rules simplification. The option is represented in 3 levels:
+(below is a copy/paste from “Firewall Requirements v.8” document)
+
+1.	Low (Default Allow) – Allows all traffic in both directions through but unlike turning off the firewall, any block rules will apply. The firewall is on and functioning but is only acts for block rules.
+2.	Medium (Default Block)– Traffic originating on the LAN side can pass through the firewall but all traffic originating on the WAN side of the firewall is blocked. In many cases this is sufficient for most customers. Entries in both the Allowed Rules and Block Rules will supersede the blocked or allowed rules set by this option.
+3.	High - Blocks all traffic in both directions except for any Allowed Rules.
+(nexVortex ports will not be affected by this feature)
+
+The following iptables rules and appropriate firewall JSON objects should be populated on the GUI side.
+Please pay attention to the sequence numbers in “order” field of the finale rules that provide the functionality of the respective firewall levels.
+These numbers must be greater than the numbers of other customer’s Allow/Block rules to ensure the order of the rules in iptables.
+I also should note that a new “add-on” field has been added to the JSON config.
+
+Note: all customer’s Allow/Block rule objects in the below JSON config are used as examples. Only objects where “add-on” field is applied are required.
+
+1.	Low level
+
+    nVortex rules
+    +
+    customer’s Block rules
+    +
+    iptables -t filter -A FORWARD -m state --state NEW,ESTABLISHED,RELATED -j ACCEPT
+
+    "firewall": {
+      "rules": [
+        {
+          "type": "customer",
+          "order": 1,
+          "action": "block",
+          "sAddr": "1.1.1.1",
+          "sPort": "1",
+          "dAddr": "2.2.2.2",
+          "dPort": "2",
+          "outIface": "wan1",
+          "inIface": "lan0",
+          "protocol": "tcp"
+        },
+    …
+        {
+          "type": "customer",
+          "order": 32767,
+          "action": "allow",
+          "add-on": "-m state ! -–state INVALID"
+        }
+      ],
+      "ssh": true,
+      "pingStealth": false,
+      "firewallIsOn": true
+    }
+2.	Medium level
+
+    nVortex rules
+    +
+    customer’s Block and Allow rules
+    +
+    iptables -t filter -A FORWARD -m state --state ESTABLISHED,RELATED -j ACCEPT
+    iptables -t filter -A FORWARD -p tcp --tcp-flags SYN,ACK ACK -j ACCEPT
+    iptables -t filter -A FORWARD -p tcp --tcp-flags FIN,SYN,RST,ACK RST -j ACCEPT
+
+    "firewall": {
+      "rules": [
+        {
+          "type": "customer",
+          "order": 1,
+          "action": "block",
+          "sAddr": "1.1.1.1",
+          "sPort": "1",
+          "dAddr": "2.2.2.2",
+          "dPort": "2",
+          "outIface": "wan1",
+          "inIface": "lan0",
+          "protocol": "tcp"
+        },
+        {
+          "type": "customer",
+          "order": 2,
+          "action": "allow",
+          "dPort": "3",
+          "inIface": "wan2",
+          "protocol": "udp"
+        },
+    …
+        {
+          "type": "customer",
+          "order": 32765,
+          "action": "allow",
+          "add-on": “-m state --state ESTABLISHED,RELATED"
+        },
+        {
+          "type": "customer",
+          "order": 32766,
+          "action": "allow",
+          "add-on": “-p tcp --tcp-flags SYN,ACK ACK"
+        },
+        {
+          "type": "customer",
+          "order": 32767,
+          "action": "allow",
+          "add-on": “-p tcp --tcp-flags FIN,SYN,RST,ACK RST"
+        }
+      ],
+      "ssh": true,
+      "pingStealth": false,
+      "firewallIsOn": true
+    }
+3.	High level
+
+    nVortex rules
+    +
+    customer’s Allow rules
+
+    "firewall": {
+      "rules": [
+        {
+          "type": "customer",
+          "order": 1,
+          "action": "allow",
+          "sAddr": "1.1.1.1",
+          "sPort": "1",
+          "dAddr": "2.2.2.2",
+          "dPort": "2",
+          "outIface": "wan1",
+          "inIface": "lan0",
+          "protocol": "tcp"
+        },
+    …
+      ],
+      "ssh": true,
+      "pingStealth": false,
+      "firewallIsOn": true
+    }

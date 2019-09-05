@@ -1,0 +1,19 @@
+{application, lsam,
+  [{description, "Light System Administration Module"},
+    {vsn, "3.0.0"},
+    {registered, []},
+    {mod, { lsam_app, []}},
+    {applications,
+      [kernel,
+        stdlib,
+        lager,
+        jsone,
+        gen_icmp
+      ]},
+    {env,[]},
+    {modules, []},
+
+    {maintainers, []},
+    {licenses, []},
+    {links, []}
+  ]}.

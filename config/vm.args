@@ -1,0 +1,12 @@
+# Name of the node
+-sname lsam
+
+## Cookie for distributed erlang
+-setcookie GOUEVXTKQIYSZEQEWJJW
+
+## Heartbeat management; auto-restarts VM if it dies or becomes unresponsive
+-heart
+
+
+#+K true     ## Enable kernel poll functionality
+#+A 30       ## Sets the number of threads in async thread pool.

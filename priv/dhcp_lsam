@@ -1,0 +1,23 @@
+# Restart lsam when interface(s) IP address is changed.
+# This can be an issue with network interfaces whose IP addresses are set by DHCP, as well as with PPP connections that reset periodically.
+# When the IP address changes, load_balance will detect that the interface can no longer be used for outbound pings, but will not reset the firewall rules to accomodate the new IP address.
+# This can be fixed with the addition of simple scripts that invoke load_balance.pl when the interface changes:
+# For DHCP interfaces, put the following script into /etc/dhcp/dhclient-exit-hooks.d:
+
+PIPE_NAME=/tmp/erl_pipes/lsam\@localhost/lsam-in.pipe
+case $reason in
+    RENEW|REBIND|REBOOT|EXPIRE|FAIL|RELEASE|STOP)
+        if [ "$old_ip_address" != "$new_ip_address" ] || [ "$old_subnet_mask" != "$new_subnet_mask" ] || [ "$old_routers" != "$new_routers" ]; then
+            logger "Resarting LSAM due to DHCP parameter change on interface $interface"
+            logger "Old params: $reason $interface $old_ip_address $old_subnet_mask $old_routers"
+            logger "New params: $reason $interface $new_ip_address $new_subnet_mask $new_routers"
+            echo "DHCP $reason $interface $new_routers" > $PIPE_NAME &
+#            HOME=/root /usr/local/lsam/bin/lsam eval "lsam_sup:restart({\"$reason\",\"$interface\",\"$new_routers\"})." &
+        fi
+    ;;
+    BOUND)
+        logger "Resarting LSAM due to DHCP parameter change on interface $interface"
+        echo "DHCP $reason $interface $new_routers" > $PIPE_NAME &
+#        HOME=/root /usr/local/lsam/bin/lsam eval "lsam_sup:restart({\"$reason\",\"$interface\",\"$new_routers\"})." &
+    ;;
+esac
