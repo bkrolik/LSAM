@@ -88,7 +88,7 @@ get_tun_in(SvcId) ->
 
 -spec(close_tun_in({TunRef :: pid(), SvcId :: integer()}) -> ok).
 close_tun_in(Data) ->
-  gen_server:call(?SERVER, {close_tun_in, Data}).
+  gen_server:cast(?SERVER, {close_tun_in, Data}).
 
 %%--------------------------------------------------------------------
 -spec(get_tun_out(SvcId :: integer()) ->
@@ -98,7 +98,7 @@ get_tun_out(SvcId) ->
 
 -spec(close_tun_out({TunRef :: pid(), SvcId :: integer()}) -> ok).
 close_tun_out(Data) ->
-  gen_server:call(?SERVER, {close_tun_out, Data}).
+  gen_server:cast(?SERVER, {close_tun_out, Data}).
 
 %%%===================================================================
 %%% gen_server callbacks

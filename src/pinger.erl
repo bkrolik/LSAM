@@ -337,10 +337,14 @@ handle_common(cast, ?PEER_DOWN, _StateName, #{?NAME := _Interface} = _LoopData) 
   ?DEBUG("No-action event:PEER_DOWN for pinger:~p in state:'~p'", [_Interface, _StateName]),
   keep_state_and_data;
 
+handle_common(info, {icmp, Pid, IP,_,_}, StateName, #{?NAME := Interface} = _LoopData) ->
+  ?DEBUG("Unexpected ICMP event for pinger:~p in state:'~p' from:~p IP:~p",
+    [Interface, StateName, Pid, IP]),
+  keep_state_and_data;
 
 handle_common(EventType, Event, StateName, #{?NAME := Interface} = _LoopData) ->
-  ?WARNING("Unexpected event:{~p, ~p} for pinger:~p in state:'~p'",
-    [EventType, Event, Interface, StateName]),
+  ?WARNING("UNEXPECTED EVENT for pinger:~p in state:'~p'::{~p, ~p}",
+    [Interface, StateName, EventType, Event]),
   keep_state_and_data.
 
 %%%%--------------------------------------------------------------------
