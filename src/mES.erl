@@ -336,7 +336,7 @@ handle_cast({close_tun_out, {TunRef, SvcId}}, State) ->
   ],
   Res = os:cmd(RtCmd),
   tuncer:destroy(TunRef),
-  ?INFO("close_dns_in request for service id:~p, result:~s", [SvcId, Res]),
+  ?INFO("close_dns_out request for service id:~p, result:~s", [SvcId, Res]),
   {noreply, State};
 
 handle_cast(Request, State) ->
