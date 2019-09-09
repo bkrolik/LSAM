@@ -157,12 +157,12 @@ apply_network_hooks() ->
   PrivPath = code:priv_dir(AppName),
   file:delete([?DHCP_HOOK_DIR, "lsam"]),
   Result2 = file:make_symlink(filename:join([PrivPath, ?DHCP_HOOK_NAME]), [?DHCP_HOOK_DIR, "lsam"]),
-  ?INFO("LSAM DHCP hook is applied:~p", [Result2]),
+  ?INFO("LSAM DHCP hook is applied:: ~p", [Result2]),
   IfUpHook = filename:join([PrivPath, ?IF_UP_HOOK_NAME]),
   ok = file:change_mode(IfUpHook, 8#00755),
   file:delete([?IF_UP_HOOK_DIR, "lsam"]),
   Result3 = file:make_symlink(IfUpHook, [?IF_UP_HOOK_DIR, "lsam"]),
-  ?INFO("LSAM IF-UP hook is applied:~p", [Result3]).
+  ?INFO("LSAM IF-UP hook is applied:: ~p", [Result3]).
 
 %%--------------------------------------------------------------------
 restart_pinger() ->

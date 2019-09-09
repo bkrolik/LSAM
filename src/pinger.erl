@@ -113,7 +113,7 @@ init([]) ->
 
 init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Interval, ?PINGER_ROLE := Role, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
   process_flag(trap_exit, true),
-  ?INFO("Pinger:~p is started with options:~p", [Interface, Options]),
+  ?INFO("Pinger:: ~p is started with options:: ~p", [Interface, Options]),
   SbyIntvl = application:get_env(?APP, ?SBY_PING_INTERVAL, 600*1000),
   File = [?IPTAB_TRIGGER_PREFIX, Interface, ?IPTAB_TRIGGER_SUFIX],
   PeerName = proc_name:pv(?MODULE, Peer),
@@ -121,16 +121,16 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
   {StateName, Socket, TRef} =
     case gen_icmp:open([], [{ip, IfIP}]) of
       {ok, S} when Role == standby ->
-        ?INFO("Standby pinger:~p opened socket:~p, IP:~p, interval:~p", [Interface, S, IP, SbyIntvl]),
+        ?INFO("Standby pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, S, IP, SbyIntvl]),
         {ok, T} = timer:send_interval(SbyIntvl, do_ping),
         mark_link_down(#{?PEER => PeerName, ?COND_TRIGGER => File, ?GATEWAY => GwIP}),
         {standby, S, T};
       {ok, S} ->
-        ?INFO("Pinger:~p opened socket:~p, IP:~p, interval:~p", [Interface, S, IP, Interval]),
+        ?INFO("Pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, S, IP, Interval]),
         {ok, T} = timer:send_interval(Interval, do_ping),
         {unknown, S, T};
       Reason ->
-        ?ERROR("Interface:~p can not open gen_icmp socker, reason:~p", [Interface, Reason]),
+        ?ERROR("Interface:: ~p can not open gen_icmp socker, reason:: ~p", [Interface, Reason]),
         {stop, undefined, undefined}
     end,
   LoopData = Options#{
@@ -204,13 +204,13 @@ callback_mode() ->
 %%% UNKNOWN initial state for active link
 
 unknown(cast, pang, #{?NAME := Name} = LoopData) ->
-  ?INFO("Pinger:~p got PANG and goes DOWN", [Name]),
+  ?INFO("Pinger:: ~p got PANG and goes DOWN", [Name]),
 %% @TODO notify subscribers that pinger goes down
   mark_link_down(LoopData),
   {next_state, down, LoopData};
 
 unknown(cast, pong, #{?NAME := Name} = LoopData) ->
-  ?INFO("Pinger:~p got PONG and goes UP", [Name]),
+  ?INFO("Pinger:: ~p got PONG and goes UP", [Name]),
 %% @TODO notify subscribers that pinger goes up
   mark_link_up(LoopData),
   {next_state, up, LoopData};
@@ -222,17 +222,17 @@ unknown(cast, pong, #{?NAME := Name} = LoopData) ->
 %%% STANDBY initial state for standby link (weight of this link is greater then peer's one)
 
 standby(cast, ?PEER_DOWN, #{?NAME := _Name, ?INTERVAL := Interval, ?TREF := TRef} = LoopData) ->
-  ?INFO("Standby pinger:~p got PEER_DOWN", [_Name]),
+  ?INFO("Standby pinger:: ~p got PEER_DOWN", [_Name]),
   timer:cancel(TRef),  % cancel STANDBY_PING_INTERVAL timer
   {ok, NewTRef} = timer:send_interval(Interval, do_ping),
   {next_state, unknown, LoopData#{?TREF := NewTRef}};
 
 standby(cast, pang, #{?NAME := Name}) ->
-  ?INFO("Standby pinger:~p got PANG", [Name]),
+  ?INFO("Standby pinger:: ~p got PANG", [Name]),
   keep_state_and_data;
 
 standby(cast, pong, #{?NAME := Name}) ->
-  ?DEBUG("Standby pinger:~p got PONG", [Name]),
+  ?DEBUG("Standby pinger:: ~p got PONG", [Name]),
   keep_state_and_data;
 
 ?HANDLE_COMMON.
@@ -243,7 +243,7 @@ standby(cast, pong, #{?NAME := Name}) ->
 
 up(cast, pang,
     #{?PANGS_IN_ROW := PangsToGoDown, ?PING_FAILURE_TO_GO_DOWN := PangsToGoDown, ?NAME := Name} = LoopData) ->
-  ?INFO("Pinger:~p got PANG and goes DOWN", [Name]),
+  ?INFO("Pinger:: ~p got PANG and goes DOWN", [Name]),
 %% TODO notify subscribers that pinger goes down
   mark_link_down(LoopData),
   {next_state, down, LoopData#{?PANGS_IN_ROW := PangsToGoDown + 1, ?PONGS_IN_ROW := 0}};
@@ -263,7 +263,7 @@ up(cast, pong,
 %%% DOWN state
 
 down(cast, pong, #{?NAME := _Name} = LoopData) ->
-  ?INFO("Pinger:~p got PONG and goes RECOVERING", [_Name]),
+  ?INFO("Pinger:: ~p got PONG and goes RECOVERING", [_Name]),
   {next_state, recovering, LoopData#{?PONGS_IN_ROW := 1, ?PANGS_IN_ROW := 0}};
 
 down(cast, pang, _LoopData) ->
@@ -277,7 +277,7 @@ down(cast, pang, _LoopData) ->
 
 recovering(cast, pong,
     #{?PONGS_IN_ROW := PongsToGoUp, ?PING_SUCCESS_TO_GO_UP := PongsToGoUp, ?NAME := Name} = LoopData) ->
-  ?INFO("Pinger:~p goes UP", [Name]),
+  ?INFO("Pinger:: ~p goes UP", [Name]),
 %% TODO notify subscribers that pinger goes up
   mark_link_up(LoopData),
   {next_state, up, LoopData#{?PANGS_IN_ROW := 0, ?PONGS_IN_ROW := PongsToGoUp + 1}};
@@ -288,14 +288,14 @@ recovering(cast, pong,
 
 recovering(cast, pang,
     #{?PANGS_IN_ROW := PangsToGoDown, ?PING_FAILURE_TO_GO_DOWN := PangsToGoDown, ?NAME := Name} = LoopData) ->
-  ?INFO("Pinger:~p goes DOWN", [Name]),
+  ?INFO("Pinger:: ~p goes DOWN", [Name]),
 %% TODO notify subscribers that pinger goes down
   mark_link_down(LoopData),
   {next_state, down, LoopData#{?PANGS_IN_ROW := PangsToGoDown + 1, ?PONGS_IN_ROW := 0}};
 
 recovering(cast, pang,
     #{?PONGS_IN_ROW := PongsToGoUp, ?PING_SUCCESS_TO_GO_UP := PongsToGoUp, ?PANGS_IN_ROW := P, ?NAME := Name} = LoopData) ->
-  ?INFO("Pinger:~p goes UP", [Name]),
+  ?INFO("Pinger:: ~p goes UP", [Name]),
 %% TODO notify subscribers that pinger goes up
   mark_link_up(LoopData),
   {next_state, up, LoopData#{?PANGS_IN_ROW := P + 1, ?PONGS_IN_ROW := 0}};
@@ -320,7 +320,7 @@ handle_common(info, do_ping,
 handle_common(cast, ?PEER_UP, StateName,
     #{?PINGER_ROLE := standby, ?TREF := TRef, ?NAME := _Name, ?SBY_PING_INTERVAL := SbyIntvl} = LoopData)
   when StateName =/= standby andalso StateName =/= unknown ->
-  ?INFO("Standby pinger:~p being in state:~p got PEER_UP and goes STANDBY state", [_Name, StateName]),
+  ?INFO("Standby pinger:: ~p being in state:: ~p got PEER_UP and goes STANDBY state", [_Name, StateName]),
   mark_link_down(LoopData),
   timer:cancel(TRef),  % cancel default interval timer
   {ok, NewTRef} = timer:send_interval(SbyIntvl, do_ping),
@@ -330,20 +330,20 @@ handle_common(cast, ?PEER_UP, StateName,
 %%  e.g. ACTIVE link being in DOWN state or STANDBY link being in STANDBY state
 %%  does not care if its peer link goes UP
 handle_common(cast, ?PEER_UP, _StateName, #{?NAME := _Interface} = _LoopData) ->
-  ?DEBUG("No-action event:PEER_UP for pinger:~p in state:'~p'", [_Interface, _StateName]),
+  ?DEBUG("No-action event:PEER_UP for pinger:: ~p in state:'~p'", [_Interface, _StateName]),
   keep_state_and_data;
 
 handle_common(cast, ?PEER_DOWN, _StateName, #{?NAME := _Interface} = _LoopData) ->
-  ?DEBUG("No-action event:PEER_DOWN for pinger:~p in state:'~p'", [_Interface, _StateName]),
+  ?DEBUG("No-action event:PEER_DOWN for pinger:: ~p in state:'~p'", [_Interface, _StateName]),
   keep_state_and_data;
 
 handle_common(info, {icmp, Pid, IP,_,_}, StateName, #{?NAME := Interface} = _LoopData) ->
-  ?DEBUG("Unexpected ICMP event for pinger:~p in state:'~p' from:~p IP:~p",
+  ?DEBUG("Unexpected ICMP event for pinger:: ~p in state:'~p' from:: ~p IP:: ~p",
     [Interface, StateName, Pid, IP]),
   keep_state_and_data;
 
 handle_common(EventType, Event, StateName, #{?NAME := Interface} = _LoopData) ->
-  ?WARNING("UNEXPECTED EVENT for pinger:~p in state:'~p'::{~p, ~p}",
+  ?WARNING("UNEXPECTED EVENT for pinger:: ~p in state:'~p'::{~p, ~p}",
     [Interface, StateName, EventType, Event]),
   keep_state_and_data.
 
@@ -386,18 +386,18 @@ handle_common(EventType, Event, StateName, #{?NAME := Interface} = _LoopData) ->
 %% @end
 %%--------------------------------------------------------------------
 terminate(_Reason, _StateName, #{?NAME := Name, ?TREF := undefined, ?SOCKET := undefined} = _LoopData) ->
-  ?INFO("Pinger:~p is stoped. LSAM will be restarted.", [Name]),
+  ?INFO("Pinger:: ~p is stoped. LSAM will be restarted.", [Name]),
 %%  lsam_sup:restart(),
   ok;
 
 terminate(Reason, StateName, #{?NAME := Name, ?TREF := TRef, ?SOCKET := undefined} = _LoopData) ->
-  ?INFO("Pinger:~p is terminated in state:~p with reason:~p", [Name, StateName, Reason]),
+  ?INFO("Pinger:: ~p is terminated in state:: ~p with reason:: ~p", [Name, StateName, Reason]),
   timer:cancel(TRef),
 %%  mark_link_down(LoopData),
   ok;
 
 terminate(Reason, StateName, #{?NAME := Name, ?TREF := TRef, ?SOCKET := Socket} = _LoopData) ->
-  ?INFO("Pinger:~p is terminated in state:~p with reason:~p", [Name, StateName, Reason]),
+  ?INFO("Pinger:: ~p is terminated in state:: ~p with reason:: ~p", [Name, StateName, Reason]),
   timer:cancel(TRef),
   gen_icmp:close(Socket),
 %%  mark_link_down(LoopData),
@@ -432,7 +432,7 @@ do_ping(PingerPid, Socket, Ip, Timeout) ->
 -spec ping(pid(), string(), pos_integer()) -> pong | pang.
 
 ping(Socket, Ip, Timeout) ->
-%  ?DEBUG("Ping socket:~p, address:~p", [Socket, Addr]),
+%  ?DEBUG("Ping socket:: ~p, address:: ~p", [Socket, Addr]),
   case gen_icmp:ping(Socket, [Ip], [{timeout, Timeout}]) of
     [{ok, _, _, _, _, _}] -> pong;
     [{error, _, _, _, _, _, _}] -> pang;

@@ -62,7 +62,7 @@ start_link() ->
 
 start_pinger(#{?NAME := Name} = Opts) ->
   Result = supervisor:start_child(?SERVER, [Opts]),
-  ?INFO("pinger_sup started pinger:~p with result:~p", [Name, Result]),
+  ?INFO("pinger_sup started pinger:: ~p with result:: ~p", [Name, Result]),
   Result.
 
 %%%===================================================================
