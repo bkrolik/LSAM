@@ -155,7 +155,7 @@ callback_mode() ->
 plumber_set(cast, plumber_open_pipe,
     #{?PIPE_IN := PipeInName, ?FIFO_IN := FifoIn,
       ?PIPE_OUT := PipeOutName, ?FIFO_OUT := FifoOut} = State) ->
-  ?DEBUG("plumber state:~p", [State]),
+  ?DEBUG("plumber state:: ~p", [State]),
   NewFifoIn = open_pipe(PipeInName, FifoIn),
   NewFifoOut = open_pipe(PipeOutName, FifoOut),
   {next_state, plumber_ready, State#{?FIFO_IN := NewFifoIn, ?FIFO_OUT := NewFifoOut}};
@@ -164,7 +164,7 @@ plumber_set(cast, plumber_open_pipe,
 
 %%-------------------------------
 plumber_ready(cast, {plumber_request, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
     ?TAG => ?DHCP,
     ?REASON => Reason,
@@ -174,7 +174,7 @@ plumber_ready(cast, {plumber_request, ["DHCP", Reason, Interface, GatewayIP]}, S
   {next_state, plumber_in_progress, State#{?REQ_ID := undefined}};
 
 plumber_ready(cast, {plumber_request, ["DHCP", Reason, Interface]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
     ?TAG => ?DHCP,
     ?REASON => Reason,
@@ -183,7 +183,7 @@ plumber_ready(cast, {plumber_request, ["DHCP", Reason, Interface]}, State) ->
   {next_state, plumber_in_progress, State#{?REQ_ID := undefined}};
 
 plumber_ready(cast, {plumber_request, ["IF-UP", Interface]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
     ?TAG => ?IF_UP,
     ?NAME => Interface},
@@ -191,7 +191,7 @@ plumber_ready(cast, {plumber_request, ["IF-UP", Interface]}, State) ->
   {next_state, plumber_in_progress, State#{?REQ_ID := undefined}};
 
 plumber_ready(cast, {plumber_request, ["IPTABLES-RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
     ?TAG => ?RELOAD,
     ?REQ_ID => ReqId},
@@ -199,7 +199,7 @@ plumber_ready(cast, {plumber_request, ["IPTABLES-RELOAD", ReqId]}, State) ->
   {next_state, plumber_in_progress, State#{?REQ_ID := ReqId}};
 
 plumber_ready(cast, {plumber_request, ["CONFIG-RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
     ?TAG => ?RELOAD,
     ?REQ_ID => ReqId},
@@ -207,7 +207,7 @@ plumber_ready(cast, {plumber_request, ["CONFIG-RELOAD", ReqId]}, State) ->
   {next_state, plumber_in_progress, State#{?REQ_ID := ReqId}};
 
 plumber_ready(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
     ?TAG => ?RELOAD,
     ?REQ_ID => ReqId},
@@ -218,7 +218,7 @@ plumber_ready(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
 
 %%-------------------------------
 plumber_in_progress(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:~p", [State]),
+  ?DEBUG("plumber_request, State:: ~p", [State]),
   Request = #{
   ?TAG => ?RELOAD,
   ?REQ_ID => ReqId},
@@ -234,12 +234,12 @@ plumber_in_progress(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
   keep_state_and_data | {keep_state, #{}} | {next_state, atom, #{}}.
 
 handle_common(info, {FifoIn, {data, Data}}, _StateName, #{?FIFO_IN := FifoIn} = _State) ->
-  ?INFO("pipe-in data:~p in state: plumber_ready", [Data]),
+  ?INFO("pipe-in data:: ~p in state: plumber_ready", [Data]),
   gen_statem:cast(?SERVER, {plumber_request, string:lexemes(Data, [$\s,$\n])}),
   keep_state_and_data;
 
 handle_common(EventType, Event, StateName, #{?NAME := Interface} = _State) ->
-  ?WARNING("Unexpected event:{~p, ~p} for pinger:~p in state:'~p'",
+  ?WARNING("Unexpected event:{~p, ~p} for pinger:: ~p in state:'~p'",
     [EventType, Event, Interface, StateName]),
   keep_state_and_data.
 

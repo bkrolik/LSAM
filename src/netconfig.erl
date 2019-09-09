@@ -77,25 +77,25 @@ start_link() ->
 -spec(reload(Request :: plumber:reload_req()) -> ok).
 reload(#{?TAG := ?DHCP, ?REASON := Reason, ?NAME := IF} = Request)
   when Reason == "RELEASE" ; Reason == "EXPIRE" ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED: ~p", [Request]),
+  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
   mES:restart(),
   gen_server:cast(?SERVER, {netconfig_reset_state, #{?DHCP => #{IF => ?RELEASED}}}),
   gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT); % !!!CALL is important to avoid processing of reload requests in parallel
 
 reload(#{?TAG := ?DHCP, ?NAME := IF, ?GATEWAY := GwIP} = Request) ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED: ~p", [Request]),
+  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
   mES:restart(),
   gen_server:cast(?SERVER, {netconfig_reset_state, #{?DHCP => #{IF => GwIP}}}),
   gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT); % !!!CALL is important to avoid processing of reload requests in parallel
 
 reload(#{?TAG := ?RELOAD, ?RELOAD_REQ_ID := ReqId} = Request) ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED: ~p", [Request]),
+  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
   mES:restart(),
   gen_server:cast(?SERVER, {netconfig_reset_state, #{?RELOAD_REQ_ID => ReqId}}),
   gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT); % !!!CALL is important to avoid processing of reload requests in parallel
 
 reload(#{?TAG := ?IF_UP} = Request) ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED: ~p", [Request]),
+  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
   mES:restart(),
   gen_server:cast(?SERVER, {netconfig_reset_state, #{}}),
   gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT). % !!!CALL is important to avoid processing of reload requests in parallel
@@ -138,7 +138,7 @@ handle_call(netconfig_set_config, _From, State) ->
   {reply, ok, UpdState};
 
 handle_call(Request, From, State) ->
-  ?WARNING("GOT UNEXPECTED REQUEST::~p, FROM::~p", [Request, From]),
+  ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p", [Request, From]),
   {reply, ok, State}.
 
 %%--------------------------------------------------------------------
@@ -168,7 +168,7 @@ handle_cast({netconfig_reset_state, Map}, #{?DHCP := DhcpData} = State) ->
   {noreply, NewState};
 
 handle_cast(Request, State) ->
-  ?WARNING("GOT UNEXPECTED REQUEST::~p, State::~p", [Request, State]),
+  ?WARNING("GOT UNEXPECTED REQUEST:: ~p, State:: ~p", [Request, State]),
   {noreply, State}.
 
 %%--------------------------------------------------------------------
@@ -177,14 +177,14 @@ handle_cast(Request, State) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}).
 handle_info(Info, State) ->
-  ?WARNING("GOT UNEXPECTED EVENT::~p", [Info]),
+  ?WARNING("GOT UNEXPECTED EVENT:: ~p", [Info]),
   {noreply, State}.
 
 %%--------------------------------------------------------------------
 -spec(terminate(Reason :: (normal | shutdown | {shutdown, term()} | term()),
     State :: state()) -> term()).
 terminate(Reason, State) ->
-  ?INFO("netconfig server is terminated with reason::~p; state::~p ", [Reason, State]),
+  ?INFO("netconfig server is terminated with reason:: ~p; state:: ~p ", [Reason, State]),
   ok.
 
 %%--------------------------------------------------------------------
@@ -203,25 +203,25 @@ try_set_config(#{?RELOAD_REQ_ID := ReqId} = State) ->
     {ok, CfgState} -> CfgState
   catch
     _:Reason ->
-      ?CRITICAL("LSAM WAS NOT ABLE TO SETUP THE CONFIG: ~p", [Reason]),
+      ?CRITICAL("LSAM WAS NOT ABLE TO SETUP THE CONFIG:: ~p", [Reason]),
       plumber:reply(#{?RESPONSE => ?CONFIG_ERROR, ?RELOAD_REQ_ID => ReqId}),
       State
   end.
 
 -spec(get_config(State :: state()) -> {ok, state()} | {error, term()}).
 get_config(#{?RELOAD_REQ_ID := ReqId} = State) ->
-  ?DEBUG("netconfig state::~p", [State]),
+  ?DEBUG("netconfig state:: ~p", [State]),
   {ok, StateCfg} = lsam_config(State),
-  ?DEBUG("LSAM config::~p", [StateCfg]),
+  ?DEBUG("LSAM config:: ~p", [StateCfg]),
   {ok, UpdStateCfg} = get_IfIP_GwIP(StateCfg),  % update config options with interface IP and its gateway IP addresses
-  ?DEBUG("Updated config::~p", [UpdStateCfg]),
+  ?DEBUG("Updated config:: ~p", [UpdStateCfg]),
   {NetPatterns, UpdStateNet} = build_net_patterns(UpdStateCfg),  % build [Pattern ,Value] list of the network config
   ok = set_routing(UpdStateNet, NetPatterns),
   ok =
     case catch set_iptables(UpdStateNet, NetPatterns) of
       ok -> ok;
       Reason ->
-        ?CRITICAL("LSAM CANNOT CONFIGURE IPTABLES: ~p", [Reason]),
+        ?CRITICAL("LSAM CANNOT CONFIGURE IPTABLES:: ~p", [Reason]),
         plumber:reply(#{?RESPONSE => ?IPTABLES_ERROR, ?RELOAD_REQ_ID => ReqId}),
         {error, Reason}
     end,
@@ -332,7 +332,7 @@ set_iptables(#{?CONFIG := #{<<"bbm">> := #{<<"common">> := Bbm}} = Cfg, ?SAFE_MO
   case os:cmd([?IPTABLES_RESTORE, " -t ", PathToIptables]) of
     [] ->
       Result = not SafeMode andalso os:cmd([?IPTABLES_RESTORE, " ", PathToIptables]),
-      ?INFO("iptables apply result::~p", [Result]),
+      ?INFO("iptables apply result:: ~p", [Result]),
       os:cmd(?CONNTRACK_FLUSH), ok;
     Reason -> {error, Reason}
   end;
@@ -394,7 +394,7 @@ set_routing(#{?SAFE_MODE := SafeMode}, NetPatterns) ->
   RoutingUpd = parse_template(RoutingTpl, NetPatterns),
   ok = file:write_file(filename:join([PrivPath, ?ROUTING_UPDATED]), RoutingUpd),
   Result = not SafeMode andalso os:cmd(["sh ", filename:join([PrivPath, ?ROUTING_UPDATED])]),
-  ?INFO("routing is set::~p", [Result]),
+  ?INFO("routing is set:: ~p", [Result]),
   ok.
 
 %%--------------------------------------------------------------------
@@ -404,12 +404,12 @@ build_net_patterns(#{?CONFIG := #{?INTERFACES := Ifaces} = Cfg} = State) ->
   {PattList, State#{?CONFIG := Cfg#{?CONN_MARK => ConnMarks}}}.
 
 build_net_patterns([], _, Acc) ->
-  ?DEBUG("build_net_patterns::~p", [Acc]),
+  ?DEBUG("build_net_patterns:: ~p", [Acc]),
   Acc;
 
 build_net_patterns([#{?TYPE := ?PUBLIC, ?NAME := IF, ?IFADDR1 := undefined} | Tail],
                    Index, {PattList, ConnMarks}) ->
-  ?WARNING("interface::~p does not have IP address, routing cannot be set for it", [IF]),
+  ?WARNING("interface:: ~p does not have IP address, routing cannot be set for it", [IF]),
 %% TODO: re-work the below 2 lines when optional/mandatory lines of the templates will be implemented
   N = integer_to_list(Index),
   Acc = {
@@ -424,7 +424,7 @@ build_net_patterns([#{?TYPE := ?PUBLIC, ?NAME := IF, ?IFADDR1 := IP1, ?IFADDR2 :
   {GwIP, W} =
     case Gateway of
       undefined ->
-        ?WARNING("interface::~p does not have gateway IP address, local traffic routing is limited for it", [IF]),
+        ?WARNING("interface:: ~p does not have gateway IP address, local traffic routing is limited for it", [IF]),
         {"GW"++N, "WEIGHT"++N};  % set value for the pattern equals to the pattern itself. So the pattern will be left as is during parsing of the template file
       GW -> {GW, integer_to_list(Weight)}
     end,
@@ -455,7 +455,7 @@ build_net_patterns([#{?TYPE := ?PUBLIC, ?NAME := IF, ?IFADDR1 := IP1, ?IFADDR2 :
   build_net_patterns(Tail, Index + 1, Acc);
 
 build_net_patterns([#{?TYPE := ?PRIVATE, ?NAME := IF, ?IFADDR1 := undefined} | _Tail], _Index, _Acc) ->
-  ?CRITICAL("INTERFACE::~p DOES NOT HAVE IP ADDRESS. LSAM IS RESTARTING", [IF]),
+  ?CRITICAL("INTERFACE:: ~p DOES NOT HAVE IP ADDRESS. LSAM IS RESTARTING", [IF]),
   exit("*** LAN interface does not have IP address ***");
 
 build_net_patterns([#{?TYPE := ?PRIVATE, ?NAME := IF, ?IFADDR1 := IP, ?NETMASK := {NetMask, CIDR}} | Tail],
@@ -516,12 +516,12 @@ get_IfIP(IF, #{?DHCP := GwIP_from_DHCP} = State) ->
             false,
   State :: state().
 get_IfIP(IF, 1, {?DHCP, ?RELEASED}, _State) ->   % The interface lease was released by DHCP
-  ?WARNING("interface::~p does not have IP address, it could be released by DHCP", [IF]),
+  ?WARNING("interface:: ~p does not have IP address, it could be released by DHCP", [IF]),
   #{?IFADDR1 => undefined, ?IFADDR2 => undefined, ?NETMASK => {undefined, undefined}};  % ?NETMASK => {NetMask, CIDR}
 
 get_IfIP(IF, _, {ok,[{addr, IP1}]}, _State) ->
   {ok, [{netmask, NetMask}]} = inet:ifget(IF, [netmask]),
-  CIDR = integer_to_list(utils:subnet_mask_to_one_number_notation(NetMask)),  % e.g. {255,255,255,240} -> 28
+  CIDR = integer_to_list(erlutil:subnet_mask_to_one_number_notation(NetMask)),  % e.g. {255,255,255,240} -> 28
   {ok, IP2lst} = inet:getifaddrs(),  % get the list of IPs for all interfaces
   IP2list = proplists:get_value(IF, IP2lst), % get all IPs of the interface
   Get_AllSecondaryIPv4 =
@@ -534,7 +534,7 @@ get_IfIP(IF, _, {ok,[{addr, IP1}]}, _State) ->
     ?NETMASK => {NetMask, CIDR}};
 
 get_IfIP(IF, Period, _, #{?IP_WAIT_PERIOD := Period}) ->    % it is reached max wait period
-  ?WARNING("interface::~p does not have IP address", [IF]),
+  ?WARNING("interface:: ~p does not have IP address", [IF]),
   #{?IFADDR1 => undefined, ?IFADDR2 => undefined, ?NETMASK => {undefined, undefined}};  % ?NETMASK => {NetMask, CIDR}
 
 get_IfIP(IF, 1, _, State) ->   % At 1st attempt do not apply sleep-timeout
@@ -559,7 +559,7 @@ get_GwIP(IF, #{?DHCP := GwIP_from_DHCP} = State) ->
             false,
   State :: state().
 get_GwIP(IF, _, {?DHCP, ?RELEASED}, _State) ->   % The interface lease was released by DHCP
-  ?WARNING("interface::~p cannot get its gateway IP address, it coulde be released by DHCP", [IF]),
+  ?WARNING("interface:: ~p cannot get its gateway IP address, it coulde be released by DHCP", [IF]),
   #{?GATEWAY => undefined};
 
 get_GwIP(IF, 1, {?DHCP, undefined}, State) ->
@@ -574,7 +574,7 @@ get_GwIP(_IF, _, {ok, IP}, _State) ->
   #{?GATEWAY => inet:ntoa(IP)};  % got IP from "ip neigh" Linux command line tool
 
 get_GwIP(IF, Period, _, #{?IP_WAIT_PERIOD := Period}) ->
-  ?WARNING("interface::~p cannot get its gateway IP address", [IF]),
+  ?WARNING("interface:: ~p cannot get its gateway IP address", [IF]),
   #{?GATEWAY => undefined};
 
 get_GwIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
@@ -586,14 +586,14 @@ get_GwIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
 %%get_GwIP(IF) -> get_GwIP(IF, application:get_env(?APP, ?DHCP)).  % if LSAM was restarted by DHCP BOUND or RELEASE event then new gateway IP is in the app environment (see lsam_sup:restart/1)
 %%
 %%get_GwIP(IF, {ok, {IF, undefined}}) ->   % The interface config was released by DHCP
-%%  ?WARNING("interface::~p cannot get its gateway IP address, it coulde be released by DHCP", [IF]),
+%%  ?WARNING("interface:: ~p cannot get its gateway IP address, it coulde be released by DHCP", [IF]),
 %%  undefined;
 %%get_GwIP(IF, {ok, {IF, IP}}) -> IP;      % got IP from application env, DHCP BOUND event
 %%
 %%get_GwIP(IF, {IF, {ok, IP}}) -> inet:ntoa(IP);  % got IP from "ip neigh" Linux command line tool
 %%
 %%get_GwIP(IF, {IF, _}) ->
-%%  ?WARNING("interface::~p cannot get its gateway IP address", [IF]),
+%%  ?WARNING("interface:: ~p cannot get its gateway IP address", [IF]),
 %%  undefined;
 %%
 %%get_GwIP(IF, _) ->
@@ -642,7 +642,7 @@ get_GwIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
 %%parse_for_ip(Line, IPs) ->
 %%  case re:run(Line, "DHCPACK of (\\d+.\\d+.\\d+.\\d+) from (\\d+.\\d+.\\d+.\\d+)", [{capture, [1,2], list}]) of
 %%    {match,[IfIP,GwIP]} ->
-%%      ?DEBUG("DHCP client got IP::~p from ~p", [IfIP, GwIP]),
+%%      ?DEBUG("DHCP client got IP:: ~p from ~p", [IfIP, GwIP]),
 %%      {IfIP, GwIP};
 %%    _ -> IPs
 %%  end.

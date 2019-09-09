@@ -144,7 +144,7 @@ init([]) ->
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}).
 handle_call(Request, From, State) ->
-  ?WARNING("GOT UNEXPECTED REQUEST:~p, FROM:~p", [Request, From]),
+  ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p", [Request, From]),
   {reply, ok, State}.
 
 %%--------------------------------------------------------------------
@@ -161,20 +161,20 @@ handle_call(Request, From, State) ->
 handle_cast(plumber_open_pipe,
     #{?PIPE_IN := PipeInName, ?FIFO_IN := FifoIn,
       ?PIPE_OUT := PipeOutName, ?FIFO_OUT := FifoOut} = State) ->
-  ?DEBUG("plumber state:~p", [State]),
+  ?DEBUG("plumber state:: ~p", [State]),
   NewFifoIn = open_pipe(PipeInName, FifoIn),
   NewFifoOut = open_pipe(PipeOutName, FifoOut),
   {noreply, State#{?FIFO_IN := NewFifoIn, ?FIFO_OUT := NewFifoOut}};
 
 %%-------------------------------
 handle_cast({plumber_reply, Msg}, #{?FIFO_OUT := FifoOut} = State) ->
-  ?DEBUG("plumber_reply:~p, State:~p", [Msg, State]),
+  ?DEBUG("plumber_reply:: ~p, State:: ~p", [Msg, State]),
   reply(Msg, FifoOut),
   {noreply, State};
 
 %%-------------------------------
 handle_cast({plumber_action, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
-  ?DEBUG("plumber_action, State:~p", [State]),
+  ?DEBUG("plumber_action, State:: ~p", [State]),
   Request = #{
     ?TAG => ?DHCP,
     ?REASON => Reason,
@@ -184,7 +184,7 @@ handle_cast({plumber_action, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
   {noreply, State};
 
 handle_cast({plumber_action, ["DHCP", Reason, Interface]}, State) ->
-  ?DEBUG("plumber_action, State:~p", [State]),
+  ?DEBUG("plumber_action, State:: ~p", [State]),
   Request = #{
     ?TAG => ?DHCP,
     ?REASON => Reason,
@@ -193,7 +193,7 @@ handle_cast({plumber_action, ["DHCP", Reason, Interface]}, State) ->
   {noreply, State};
 
 handle_cast({plumber_action, ["IF-UP", Interface]}, State) ->
-  ?DEBUG("plumber_action, State:~p", [State]),
+  ?DEBUG("plumber_action, State:: ~p", [State]),
   Request = #{
     ?TAG => ?IF_UP,
     ?NAME => Interface},
@@ -201,7 +201,7 @@ handle_cast({plumber_action, ["IF-UP", Interface]}, State) ->
   {noreply, State};
 
 handle_cast({plumber_action, ["IPTABLES-RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_action, State:~p", [State]),
+  ?DEBUG("plumber_action, State:: ~p", [State]),
   Request = #{
     ?TAG => ?RELOAD,
     ?RELOAD_REQ_ID => ReqId},
@@ -209,7 +209,7 @@ handle_cast({plumber_action, ["IPTABLES-RELOAD", ReqId]}, State) ->
   {noreply, State};
 
 handle_cast({plumber_action, ["CONFIG-RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_action, State:~p", [State]),
+  ?DEBUG("plumber_action, State:: ~p", [State]),
   Request = #{
     ?TAG => ?RELOAD,
     ?RELOAD_REQ_ID => ReqId},
@@ -217,7 +217,7 @@ handle_cast({plumber_action, ["CONFIG-RELOAD", ReqId]}, State) ->
   {noreply, State};
 
 handle_cast({plumber_action, ["RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_action, State:~p", [State]),
+  ?DEBUG("plumber_action, State:: ~p", [State]),
   Request = #{
     ?TAG => ?RELOAD,
     ?RELOAD_REQ_ID => ReqId},
@@ -225,7 +225,7 @@ handle_cast({plumber_action, ["RELOAD", ReqId]}, State) ->
   {noreply, State};
 
 handle_cast(Request, State) ->
-  ?WARNING("GOT UNEXPECTED REQUEST:~p, State:~p", [Request, State]),
+  ?WARNING("GOT UNEXPECTED REQUEST:: ~p, State:: ~p", [Request, State]),
   {noreply, State}.
 
 %%--------------------------------------------------------------------
@@ -243,12 +243,12 @@ handle_cast(Request, State) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}).
 handle_info({FifoIn, {data, Data}}, #{?FIFO_IN := FifoIn} = State) ->
-  ?INFO("pipe-in data:~p", [Data]),
+  ?INFO("pipe-in data:: ~p", [Data]),
   gen_server:cast(?SERVER, {plumber_action, string:lexemes(Data, [$\s,$\n])}),
   {noreply, State};
 
 handle_info(Info, State) ->
-  ?WARNING("GOT UNEXPECTED EVENT:~p", [Info]),
+  ?WARNING("GOT UNEXPECTED EVENT:: ~p", [Info]),
   {noreply, State}.
 
 %%--------------------------------------------------------------------

@@ -46,7 +46,7 @@
 build_firewall_rules(#{<<"firewall">> := FwCfg, ?CONN_MARK := Marks, ?INTERFACES := Ifaces}) ->
   IP1list = [IP1 || #{?IFADDR1 := IP1, ?TYPE := ?PUBLIC} <- Ifaces, IP1 =/= undefined],
   IP2list = [IP2 || #{?IFADDR2 := IP2lst, ?TYPE := ?PUBLIC} <- Ifaces, IP2lst =/= undefined, IP2 <- IP2lst],
-  ?DEBUG("firewall config::~p,\n conn_marks::~p", [FwCfg, Marks]),
+  ?DEBUG("firewall config:: ~p,\n conn_marks:: ~p", [FwCfg, Marks]),
   case maps:get(?RULES, FwCfg, []) of
     null -> build_patterns_rules(FwCfg#{?RULES => [], ?CONN_MARK => Marks, ?IP2_BLOCK => IP2list});
     _Rules -> build_patterns_rules(FwCfg#{?CONN_MARK => Marks, ?ICMP_TO_IP1 => IP1list, ?IP2_BLOCK => IP2list})
@@ -67,7 +67,7 @@ build_patterns_rules(#{?FIREWALL_IS_ON := false, ?RULES := Rules} = FwCfg) ->
   build_patterns_rules(FwCfg#{?FIREWALL_IS_ON := true, ?RULES := NewRules});
 
 build_patterns_rules(#{?CONN_MARK := Marks} = FwCfg) ->
-  ?DEBUG("building firewall rules from the config::~p", [FwCfg]),
+  ?DEBUG("building firewall rules from the config:: ~p", [FwCfg]),
   FwObjList = [
     ?SSH,
     ?RULES,
@@ -122,7 +122,7 @@ build_rules(?IP2_BLOCK, IPlist, FwPattList,_) when IPlist == [] orelse IPlist ==
 
 %% nVE must not to reply on ICMP requests over secondary IPs, drop the requests
 build_rules(?IP2_BLOCK, IPlist, FwPattList,_) when is_list(IPlist)->
-  ?INFO("blocked secondary IPs::~p", [IPlist]),
+  ?INFO("blocked secondary IPs:: ~p", [IPlist]),
   Rules =
     fun
       Loop([]) -> [];
@@ -150,7 +150,7 @@ build_rules(?SSH, null, FwPattList,_) ->
   FwPattList;
 
 build_rules(?SSH, IPlist, FwPattList,_) when is_list(IPlist)->
-  ?WARNING("SSH IS ALLOWED for::~p", [IPlist]),
+  ?WARNING("SSH IS ALLOWED for:: ~p", [IPlist]),
   Rules =
     fun
       Loop([]) -> [];
@@ -180,7 +180,7 @@ build_rules(?PING_STEALTH, null, FwPattList,_) ->
   FwPattList;
 
 build_rules(?PING_STEALTH, IPlist, FwPattList,_) when is_list(IPlist) ->
-  ?WARNING("PING STEALTH IS SWITCHED OFF for::~p", [IPlist]),
+  ?WARNING("PING STEALTH IS SWITCHED OFF for:: ~p", [IPlist]),
   Rules =
     fun
       Loop([]) -> [];
@@ -192,7 +192,7 @@ build_rules(?PING_STEALTH, IPlist, FwPattList,_) when is_list(IPlist) ->
   FwPattList#{?PING_STEALTH_PATT := Rules};
 
 build_rules(FwObjElem, [], FwPattList,_) ->
-  ?WARNING("THERE IS NO FIREWALL RULE CONFIGURATION OF::~p", [FwObjElem]),
+  ?WARNING("THERE IS NO FIREWALL RULE CONFIGURATION OF:: ~p", [FwObjElem]),
   FwPattList;
 
 build_rules(?RULES, RulesConfigList, FwPattList, Marks) ->
@@ -206,13 +206,13 @@ build_rules(?RULES, RulesConfigList, FwPattList, Marks) ->
 %%  lists:foldl(fun add_raw_rule/2, FwPattList, RawRulesList);
 
 build_rules(FwObjElem, RulesList, FwPattList,_) ->
-  ?WARNING("unknown firewall rule configuration::~p, ~p", [FwObjElem, RulesList]),
+  ?WARNING("unknown firewall rule configuration:: ~p, ~p", [FwObjElem, RulesList]),
   FwPattList.
 
 %%--------------------------------------------------------------------
 select_rule(#{?ACTION := ?FORWARD, ?TYPE := ?CUSTOMER} = RuleConfig,
             #{?PRE_NAT_CUSTOMER_PATT := RulesList} = FwPattList, Marks) ->
-  ?DEBUG("Port forwarding rule::~p\nConnMark::~p", [RuleConfig, Marks]),
+  ?DEBUG("Port forwarding rule:: ~p\nConnMark:: ~p", [RuleConfig, Marks]),
   NatTableData = #{ % all related to nat table of PRE_NAT_customer/PREROUTING chain
     ruleConfig => RuleConfig,
     ruleList => RulesList,
