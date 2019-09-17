@@ -58,8 +58,8 @@
 %%
 %% @end
 %%--------------------------------------------------------------------
--spec(start_link() ->
-  {ok, Pid :: pid()} | ignore | {error, Reason :: term()}).
+-spec start_link() ->
+  {ok, Pid :: pid()} | ignore | {error, Reason :: term()}.
 start_link() ->
   gen_server:start_link({local, ?SERVER}, ?MODULE, [], []).
 
@@ -71,8 +71,8 @@ restart() ->
   gen_server:cast(?SERVER, reset).
 
 %%--------------------------------------------------------------------
--spec(get_dns_tun(DnsTunIP :: list()) ->
-  {ok, TunRef :: pid()} | {error, Reason :: term()}).
+-spec get_dns_tun(DnsTunIP :: list()) ->
+  {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_dns_tun(DnsTunIP) when is_list(DnsTunIP) ->
   gen_server:call(?SERVER, {get_dns_tun, DnsTunIP});
 
@@ -81,22 +81,22 @@ get_dns_tun(DnsTunIP) ->
   {error, wrong_ip}.
 
 %%--------------------------------------------------------------------
--spec(get_tun_in(SvcId :: integer()) ->
-  {ok, TunRef :: pid()} | {error, Reason :: term()}).
-get_tun_in(SvcId) ->
-  gen_server:call(?SERVER, {get_tun_in, SvcId}).
+-spec get_tun_in({IfaceName :: [string()], SvcId :: integer()}) ->
+  {ok, TunRef :: pid()} | {error, Reason :: term()}.
+get_tun_in(Iface_SvcId) ->
+  gen_server:call(?SERVER, {get_tun_in, Iface_SvcId}).
 
--spec(close_tun_in({TunRef :: pid(), SvcId :: integer()}) -> ok).
+-spec close_tun_in({TunRef :: pid(), SvcId :: integer()}) -> ok.
 close_tun_in(Data) ->
   gen_server:cast(?SERVER, {close_tun_in, Data}).
 
 %%--------------------------------------------------------------------
--spec(get_tun_out(SvcId :: integer()) ->
-  {ok, TunRef :: pid()} | {error, Reason :: term()}).
-get_tun_out(SvcId) ->
-  gen_server:call(?SERVER, {get_tun_out, SvcId}).
+-spec get_tun_out({IfaceName :: [string()], SvcId :: integer()}) ->
+  {ok, TunRef :: pid()} | {error, Reason :: term()}.
+get_tun_out(Iface_SvcId) ->
+  gen_server:call(?SERVER, {get_tun_out, Iface_SvcId}).
 
--spec(close_tun_out({TunRef :: pid(), SvcId :: integer()}) -> ok).
+-spec close_tun_out({TunRef :: pid(), SvcId :: integer()}) -> ok.
 close_tun_out(Data) ->
   gen_server:cast(?SERVER, {close_tun_out, Data}).
 
@@ -115,9 +115,9 @@ close_tun_out(Data) ->
 %%                     {stop, Reason}
 %% @end
 %%--------------------------------------------------------------------
--spec(init(Args :: term()) ->
+-spec init(Args :: term()) ->
   {ok, State :: state()} | {ok, State :: state(), timeout() | hibernate} |
-  {stop, Reason :: term()} | ignore).
+  {stop, Reason :: term()} | ignore.
 init([]) ->
   process_flag(trap_exit, true),
   ?INFO("mES server is started"),
@@ -134,15 +134,28 @@ init([]) ->
 %%
 %% @end
 %%--------------------------------------------------------------------
--spec(handle_call(Request :: term(), From :: {pid(), Tag :: term()},
+-spec handle_call(Request :: term(), From :: {pid(), Tag :: term()},
     State :: state()) ->
   {reply, Reply :: term(), NewState :: state()} |
   {reply, Reply :: term(), NewState :: state(), timeout() | hibernate} |
   {noreply, NewState :: state()} |
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
-  {stop, Reason :: term(), NewState :: state()}).
-handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := false, ?DNS_TUN_REF := DnsTunRef} = State) ->
+  {stop, Reason :: term(), NewState :: state()}.
+
+handle_call({get_dns_tun, _DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := true, ?DNS_TUN_REF := DnsTunRef} = State) ->
+  ?INFO("handover DNS TUN interface control to:: ~p(~p)", [?DNS_TUN_MONITOR, From]),
+  Reply =
+    case tuncer:controlling_process(DnsTunRef, Pid) of
+      ok ->
+        {ok, DnsTunRef};
+      Error ->
+        ?WARNING("can't handover DNS TUN to:: ~p", [From]),
+        {error, Error}
+    end,
+  {reply, Reply, State};
+
+handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_REF := DnsTunRef} = State) ->
   ?INFO("handover DNS TUN interface control to:: ~p(~p)", [?DNS_TUN_MONITOR, From]),
   Reply =
     case tuncer:controlling_process(DnsTunRef, Pid) of
@@ -160,19 +173,7 @@ handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED :
     end,
   {reply, Reply, State#{?DNS_TUN_CONFIGURED => true}};
 
-handle_call({get_dns_tun, _DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := true, ?DNS_TUN_REF := DnsTunRef} = State) ->
-  ?INFO("handover DNS TUN interface control to:: ~p(~p)", [?DNS_TUN_MONITOR, From]),
-  Reply =
-    case tuncer:controlling_process(DnsTunRef, Pid) of
-      ok ->
-        {ok, DnsTunRef};
-      Error ->
-        ?WARNING("can't handover DNS TUN to:: ~p", [From]),
-        {error, Error}
-    end,
-  {reply, Reply, State};
-
-handle_call({get_tun_in, SvcId}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunName} = State) ->
+handle_call({get_tun_in, {[_IF], SvcId}}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("get_tun_in request from:: ~p, SvcId:: ~p}", [From, SvcId]),
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcId),
   TunRef =
@@ -217,7 +218,7 @@ handle_call({get_tun_in, SvcId}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunNa
     end,
   {reply, Reply, State};
 
-handle_call({get_tun_out, SvcId}, {Pid, _Tag} = From, State) ->
+handle_call({get_tun_out, {[_IF], SvcId}}, {Pid, _Tag} = From, State) ->
   ?INFO("get_tun_out request from:: ~p, SvcId:: ~p}", [From, SvcId]),
   TunIf = integer_to_list(SvcId),
   TunRef =
@@ -261,10 +262,10 @@ handle_call(Request, From, State) ->
 %%
 %% @end
 %%--------------------------------------------------------------------
--spec(handle_cast(Request :: term(), State :: state()) ->
+-spec handle_cast(Request :: term(), State :: state()) ->
   {noreply, NewState :: state()} |
   {noreply, NewState :: state(), timeout() | hibernate} |
-  {stop, Reason :: term(), NewState :: state()}).
+  {stop, Reason :: term(), NewState :: state()}.
 handle_cast(reset, _State) ->
   ?INFO("mES server is re-started"),
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
@@ -353,10 +354,10 @@ handle_cast(Request, State) ->
 %%                                   {stop, Reason, State}
 %% @end
 %%--------------------------------------------------------------------
--spec(handle_info(Info :: timeout() | term(), State :: state()) ->
+-spec handle_info(Info :: timeout() | term(), State :: state()) ->
   {noreply, NewState :: state()} |
   {noreply, NewState :: state(), timeout() | hibernate} |
-  {stop, Reason :: term(), NewState :: state()}).
+  {stop, Reason :: term(), NewState :: state()}.
 handle_info(Info, State) ->
   ?WARNING("GOT UNEXPECTED EVENT:: ~p, STATE:: ~p", [Info, State]),
   {noreply, State}.
@@ -372,8 +373,8 @@ handle_info(Info, State) ->
 %% @spec terminate(Reason, State) -> void()
 %% @end
 %%--------------------------------------------------------------------
--spec(terminate(Reason :: (normal | shutdown | {shutdown, term()} | term()),
-    State :: state()) -> term()).
+-spec terminate(Reason :: (normal | shutdown | {shutdown, term()} | term()),
+    State :: state()) -> term().
 terminate(_Reason, _State) ->
 %%  PrivPath = code:priv_dir(?APP),
 %%  os:cmd([
@@ -390,9 +391,9 @@ terminate(_Reason, _State) ->
 %% @spec code_change(OldVsn, State, Extra) -> {ok, NewState}
 %% @end
 %%--------------------------------------------------------------------
--spec(code_change(OldVsn :: term() | {down, term()}, State :: state(),
+-spec code_change(OldVsn :: term() | {down, term()}, State :: state(),
     Extra :: term()) ->
-  {ok, NewState :: state()} | {error, Reason :: term()}).
+  {ok, NewState :: state()} | {error, Reason :: term()}.
 code_change(_OldVsn, State, _Extra) ->
   {ok, State}.
 
