@@ -53,15 +53,6 @@
 -define(HANDLE_COMMON,
   ?FUNCTION_NAME(T, C, D) -> handle_common(T, C, ?FUNCTION_NAME, D)).
 
--type state() :: #{
-      ?IS_PIPE_EVENT => boolean(), % is true if an event was received via the pipe  
-      ?RELOAD_REQ_ID => string() | undefined,
-      ?PIPE_OUT => string(), % pipe-out file name
-      ?PIPE_IN => string(),  % pipe-in file name
-      ?FIFO_IN => port(),    % port ref to the named pipe
-      ?FIFO_OUT => port()    % port ref to the named pipe
-}.
-
 -type reload_req() :: #{
       ?REASON => string(),
       name() => interface(),
@@ -73,7 +64,7 @@
 %%% API
 %%%===================================================================
 -spec send_response(Response) -> ok when
-  Response :: ?ACK | ?CONFIG_ERROR | ?IPTABLES_ERROR | undefined.
+  Response :: string() | undefined.
 send_response(Response) ->
   gen_server:cast(?SERVER, {evnt_mgr_response, Response}).
 
