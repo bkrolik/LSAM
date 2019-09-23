@@ -207,7 +207,7 @@
 -define(STATUS, <<"status">>).
 -define(ACK, "ok").
 -define(CONFIG_ERROR, "config_errror").
--define(IPTABLES_ERROR, "iptables_error".
+-define(IPTABLES_ERROR, "iptables_error").
 -define(RELOAD_TIMEOUT, 30000). % netconfig reload timeout on a pipe event
 %% END plumber module definitions
 
