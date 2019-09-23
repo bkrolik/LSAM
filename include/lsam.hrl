@@ -63,9 +63,6 @@
 
 -define(PEER, peer).                % name of peer pinger
 -define(PINGER_ROLE, pinger_role).  % role of pinger process - active/standby
--define(RELEASED, released).        % interface IP address is released by DHCP
--define(IF_UP, if_up).              % key of IF-UP network event
--define(RELOAD, reload).            % key of RELOAD event from MCS2
 %% END config keys names
 
 %%--------------------------------------------------------------------
@@ -74,14 +71,6 @@
 -define(PINGER_SPEC, pinger_spec).
 -define(IP_WAIT_INTERVAL, ip_wait_interval).  % timeout between attempts of getting interface IP or gateway IP
 -define(IP_WAIT_PERIOD,  ip_wait_period).     % number of attempts
--define(RELOAD_REQ_ID, reload_req_id).
--define(REQ_ID, req_id).
--define(RESPONSE, resp).
--define(ACK, [$0]).
--define(CONFIG_ERROR, [$1]).
--define(IPTABLES_ERROR, [$2]).
--define(RELOAD_TIMEOUT, 30000). % netconfig reload timeout on a pipe event
-
 
 -define(CONF_PATH, "/mnt/config/current/scm/").
 -ifdef(TEST).
@@ -204,15 +193,22 @@
 %% END pinger module definitions
 
 %%--------------------------------------------------------------------
-%% BEGIN plumber module definitions
+%% BEGIN evnt_mgr module definitions
 -define(PIPE_IN_NAME, "/tmp/erl_pipes/lsam\@localhost/lsam-in.pipe").  % named pipe to send network events from the  network hook scripts to LSAM
 -define(PIPE_OUT_NAME, "/tmp/erl_pipes/lsam\@localhost/lsam-out.pipe").
--define(TAG, tag).
--define(REASON, reason).
 -define(PIPE_IN, pipe_in).
 -define(PIPE_OUT, pipe_out).
 -define(FIFO_IN, fifo_in).
 -define(FIFO_OUT, fifo_out).
+-define(IS_PIPE_EVENT, is_pipe_event).
+-define(REASON, reason).
+-define(RELEASED, released).        % interface IP address is released by DHCP
+-define(RELOAD_REQ_ID, <<"revision_id">>).
+-define(STATUS, <<"status">>).
+-define(ACK, "ok").
+-define(CONFIG_ERROR, "config_errror").
+-define(IPTABLES_ERROR, "iptables_error".
+-define(RELOAD_TIMEOUT, 30000). % netconfig reload timeout on a pipe event
 %% END plumber module definitions
 
 %%--------------------------------------------------------------------

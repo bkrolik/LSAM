@@ -11,8 +11,8 @@
 %%% @doc This is an erlang port to a named pipe. There are 2 pipe opened- "in" and "out".
 %%%       The network hook scripts use the in pipe to communicate to LSAM about network
 %%%       events (DHCP, IF-UP).
-%%%       LSAM also gets request "IPTABLES-RELOAD" from SCM2 to reload its config, and
-%%%       it replies back over the out pipe.
+%%%       LSAM also gets "reload" request from SCM2 via ZeroMQ to reload its config, and
+%%%       it replies back with a result of applying the new config by netconfig server.
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -20,14 +20,11 @@
 %%%
 %%% Date         Change
 %%% -----------  ----------------------------
-%%% 29-Jan-2019  Initial version
-%%% 11-Feb-2019  Added "out" pipe to respond back on SCM2 events
-%%% 02-Feb-2019  Enhanced reply back to out pipe
-%%% 11-Mar-2019  Changes associated with getting rid of obsolete LSM config.
+%%% 18-Sep-2019  Initial version
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
--module(lsam).
+-module(evnt_mgr).
 
 -behaviour(gen_statem).
 
@@ -37,7 +34,7 @@
 %% API
 -export([
   start_link/0,
-  reply/1
+  send_response/1
 ]).
 
 %% gen_statem callbacks
@@ -47,9 +44,8 @@
   code_change/4,
   callback_mode/0,
   % state names:
-  plumber_set/3,
-  plumber_ready/3,
-  plumber_in_progress/3
+  netconfig_is_ready/3,
+  netconfig_in_progress/3
 ]).
 
 -define(SERVER, ?MODULE).
@@ -58,19 +54,28 @@
   ?FUNCTION_NAME(T, C, D) -> handle_common(T, C, ?FUNCTION_NAME, D)).
 
 -type state() :: #{
-?PIPE_IN => string(),  % pipe-in file name
-?PIPE_OUT => string(), % pipe-out file name
-?FIFO_IN => port(),    % port ref to the named pipe
-?FIFO_OUT => port()    % port ref to the named pipe
+      ?IS_PIPE_EVENT => boolean(), % is true if an event was received via the pipe  
+      ?RELOAD_REQ_ID => string() | undefined,
+      ?PIPE_OUT => string(), % pipe-out file name
+      ?PIPE_IN => string(),  % pipe-in file name
+      ?FIFO_IN => port(),    % port ref to the named pipe
+      ?FIFO_OUT => port()    % port ref to the named pipe
 }.
+
+-type reload_req() :: #{
+      ?REASON => string(),
+      name() => interface(),
+      gateway() => ip_address()
+}.
+
 
 %%%===================================================================
 %%% API
 %%%===================================================================
--spec(reply(Msg) -> ok when
-  Msg :: ?ACK | ?CONFIG_ERROR | ?IPTABLES_ERROR | undefined).
-reply(Msg) ->
-  gen_server:cast(?SERVER, {plumber_reply, Msg}).
+-spec send_response(Response) -> ok when
+  Response :: ?ACK | ?CONFIG_ERROR | ?IPTABLES_ERROR | undefined.
+send_response(Response) ->
+  gen_server:cast(?SERVER, {evnt_mgr_response, Response}).
 
 %%--------------------------------------------------------------------
 %% @doc
@@ -103,18 +108,20 @@ start_link() ->
 %%--------------------------------------------------------------------
 init([]) ->
   process_flag(trap_exit, true),
-  ?INFO("plumber is started"),
-  PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
+  ?INFO("evnt_mgr is started"),
   PipeOutName = application:get_env(?APP, pipe_out_name, ?PIPE_OUT_NAME),
-  gen_server:cast(?SERVER, plumber_open_pipe),
+  PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
+  FifoOut = open_pipe(PipeOutName, undefined),
+  FifoIn = open_pipe(PipeInName, undefined),
+  ahpp_consumer:subscribe(self(), ["LSAM.reload"]),
   State = #{
+    ?IS_PIPE_EVENT => false,
+    ?RELOAD_REQ_ID => undefined,
     ?PIPE_IN => PipeInName,
-    ?PIPE_OUT => PipeOutName,
-    ?FIFO_IN => undefined,
-    ?FIFO_OUT => undefined,
-    ?REQ_ID => undefined
+    ?FIFO_OUT => FifoOut,
+    ?FIFO_IN => FifoIn
   },
-  {ok, plumber_set, State}.
+  {ok, netconfig_in_progress, State}.
 
 
 %%--------------------------------------------------------------------
@@ -152,78 +159,56 @@ callback_mode() ->
 %%                   {keep_state_and_data, Actions}
 %% @end
 %%--------------------------------------------------------------------
-plumber_set(cast, plumber_open_pipe,
-    #{?PIPE_IN := PipeInName, ?FIFO_IN := FifoIn,
-      ?PIPE_OUT := PipeOutName, ?FIFO_OUT := FifoOut} = State) ->
-  ?DEBUG("plumber state:: ~p", [State]),
-  NewFifoIn = open_pipe(PipeInName, FifoIn),
-  NewFifoOut = open_pipe(PipeOutName, FifoOut),
-  {next_state, plumber_ready, State#{?FIFO_IN := NewFifoIn, ?FIFO_OUT := NewFifoOut}};
 
-?HANDLE_COMMON.
-
-%%-------------------------------
-plumber_ready(cast, {plumber_request, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
+netconfig_is_ready(cast, {pipe_event, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
+  ?DEBUG("pipe_event, State:: ~p", [State]),
   Request = #{
-    ?TAG => ?DHCP,
     ?REASON => Reason,
     ?NAME => Interface,
-    ?GATEWAY => GatewayIP},
+    ?GATEWAY => GatewayIP
+  },
   lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := undefined}};
+  {next_state, netconfig_in_progress, State};
 
-plumber_ready(cast, {plumber_request, ["DHCP", Reason, Interface]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
+netconfig_is_ready(cast, {pipe_event, ["DHCP", Reason, Interface]}, State) ->
+  ?DEBUG("pipe_event, State:: ~p", [State]),
   Request = #{
-    ?TAG => ?DHCP,
     ?REASON => Reason,
-    ?NAME => Interface},
+    ?NAME => Interface
+  },
   lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := undefined}};
+  {next_state, netconfig_in_progress, State};
 
-plumber_ready(cast, {plumber_request, ["IF-UP", Interface]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
-  Request = #{
-    ?TAG => ?IF_UP,
-    ?NAME => Interface},
+netconfig_is_ready(cast, {pipe_event, ["IF-UP", Interface]}, State) ->
+  ?DEBUG("pipe_event, State:: ~p", [State]),
+  Request = #{?NAME => Interface},
   lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := undefined}};
+  {next_state, netconfig_in_progress, State};
 
-plumber_ready(cast, {plumber_request, ["IPTABLES-RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
-  Request = #{
-    ?TAG => ?RELOAD,
-    ?REQ_ID => ReqId},
-  lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := ReqId}};
+netconfig_is_ready(cast, {pipe_event, ["RELOAD", RequestId]}, State) ->
+  ?DEBUG("scm_event, State:: ~p", [State]),
+  lsam_sup:reload(reload),
+  {next_state, netconfig_in_progress, State#{?RELOAD_REQ_ID := RequestId}};
 
-plumber_ready(cast, {plumber_request, ["CONFIG-RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
-  Request = #{
-    ?TAG => ?RELOAD,
-    ?REQ_ID => ReqId},
-  lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := ReqId}};
+%%-------------------------------
+netconfig_is_ready(info, {FifoIn, {data, Data}}, #{?FIFO_IN := FifoIn} = State) ->
+  ?INFO("pipe-in data:: ~p in state: evnt_mgr_ready", [Data]),
+  gen_statem:cast(?SERVER, {pipe_event, string:lexemes(Data, [$\s,$\n])}),
+  {keep_state, State#{?RELOAD_REQ_ID := undefined, ?IS_PIPE_EVENT := true}};
 
-plumber_ready(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
-  Request = #{
-    ?TAG => ?RELOAD,
-    ?REQ_ID => ReqId},
-  lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := ReqId}};
+netconfig_is_ready(info, {received, <<"eTunnel.reload">>, _Priority, BinJsonData} = Event, State) ->
+  ?INFO("SCM2 request:: ~p in state:: netconfig_is_ready", [Event]),
+  JsonData = jsone:decode(BinJsonData),
+  RequestId = maps:get(<<"revision_id">>, JsonData),
+  lsam_sup:reload(reload),
+  {next_state, netconfig_in_progress, State#{?RELOAD_REQ_ID := RequestId, ?IS_PIPE_EVENT := false}};
 
 ?HANDLE_COMMON.
 
 %%-------------------------------
-plumber_in_progress(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
-  ?DEBUG("plumber_request, State:: ~p", [State]),
-  Request = #{
-  ?TAG => ?RELOAD,
-  ?REQ_ID => ReqId},
-  lsam_sup:reload(Request),
-  {next_state, plumber_in_progress, State#{?REQ_ID := ReqId}};
+netconfig_in_progress(info, Event, State) ->
+  ?DEBUG("Posponed event:: ~p; State:: ~p", [Event, State]),
+  {keep_state_and_data, postpone};
 
 ?HANDLE_COMMON.
 
@@ -233,14 +218,26 @@ plumber_in_progress(cast, {plumber_request, ["RELOAD", ReqId]}, State) ->
 -spec handle_common(atom()|{atom(), term()}, term(), atom(), #{}) ->
   keep_state_and_data | {keep_state, #{}} | {next_state, atom, #{}}.
 
-handle_common(info, {FifoIn, {data, Data}}, _StateName, #{?FIFO_IN := FifoIn} = _State) ->
-  ?INFO("pipe-in data:: ~p in state: plumber_ready", [Data]),
-  gen_statem:cast(?SERVER, {plumber_request, string:lexemes(Data, [$\s,$\n])}),
-  keep_state_and_data;
+handle_common(cast, {evnt_mgr_response,_} = Res, StateName, #{?RELOAD_REQ_ID := undefined} = State) ->
+  ?DEBUG("Got response:: ~p in state:: ~p that has no corresponding request ID", [Res, StateName]),
+  {next_state, netconfig_is_ready, State};
 
-handle_common(EventType, Event, StateName, #{?NAME := Interface} = _State) ->
-  ?WARNING("Unexpected event:{~p, ~p} for pinger:: ~p in state:'~p'",
-    [EventType, Event, Interface, StateName]),
+handle_common(cast, {evnt_mgr_response, Res}, StateName,
+    #{?RELOAD_REQ_ID := ReqId, ?IS_PIPE_EVENT := true, ?FIFO_OUT :=FifoOut} = State) ->
+  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
+  reply(FifoOut, Res, ReqId),
+  {next_state, netconfig_is_ready, State};
+
+handle_common(cast, {evnt_mgr_response, Res}, StateName,
+    #{?RELOAD_REQ_ID := ReqId, ?IS_PIPE_EVENT := false} = State) ->
+  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
+  ahpp_producer:send(
+    <<"LSAM.status">>,
+    jsone:encode([{?STATUS, list_to_binary(Res)}, {?RELOAD_REQ_ID, ReqId}])),
+  {next_state, netconfig_is_ready, State};
+
+handle_common(EventType, Event, StateName, _State) ->
+  ?WARNING("Unexpected event:: {~p, ~p} in state:'~p'", [EventType, Event, StateName]),
   keep_state_and_data.
 
 %%--------------------------------------------------------------------
@@ -274,7 +271,8 @@ code_change(_OldVsn, StateName, State, _Extra) ->
 %%%===================================================================
 %%% Internal functions
 %%%===================================================================
--spec(fifo_close(port()) -> ok).
+-spec fifo_close(port()) -> ok.
+
 fifo_close(Fifo) ->
   try erlang:port_close(Fifo) of
     _ -> ok
@@ -283,9 +281,10 @@ fifo_close(Fifo) ->
   end.
 
 %%--------------------------------------------------------------------
--spec(open_pipe(PipeName, Fifo) -> port() when
-  PipeName :: string(),
-  Fifo :: port() | undefined).
+-spec open_pipe(PipeName, Fifo) -> port() when
+      PipeName :: string(),
+      Fifo :: port() | undefined.
+
 open_pipe(PipeName, Fifo) ->
   case filelib:wildcard(PipeName) of  % check if the pipe exists
     [] ->
@@ -305,4 +304,19 @@ open_pipe(PipeName, Fifo) ->
   end.
 
 %%--------------------------------------------------------------------
+-spec reply(Fifo, Response, RequestId) -> ok when
+      Fifo :: port(),
+      Response :: ?ACK | ?CONFIG_ERROR | ?IPTABLES_ERROR,
+      RequestId :: string() | undefined.
+
+reply(_,_,undefined = _RequestId) -> ok;
+
+reply(undefined = _Fifo,_,_) ->
+  ?WARNING("CANNOT REPLY: THERE IS NO pipe-out"), ok;
+
+reply(Fifo, Response, RequestId) ->
+  port_command(Fifo, list_to_binary([Response, " ", RequestId, "\n"])), ok.
+
+%%--------------------------------------------------------------------
+
 
