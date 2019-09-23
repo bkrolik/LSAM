@@ -297,7 +297,7 @@ open_pipe(PipeName, Fifo) ->
 %%--------------------------------------------------------------------
 -spec reply(Fifo, Response, RequestId) -> ok when
       Fifo :: port(),
-      Response :: ?ACK | ?CONFIG_ERROR | ?IPTABLES_ERROR,
+      Response :: string(),
       RequestId :: string() | undefined.
 
 reply(_,_,undefined = _RequestId) -> ok;
