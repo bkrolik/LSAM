@@ -35,7 +35,7 @@
 
 -behaviour(supervisor).
 
--include("log.hrl").
+-include_lib("erlutil/include/log.hrl").
 -include("lsam.hrl").
 
 %% API

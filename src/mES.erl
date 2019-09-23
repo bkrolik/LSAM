@@ -17,7 +17,7 @@
 -behaviour(gen_server).
 
 -include("lsam.hrl").
--include("log.hrl").
+-include_lib("erlutil/include/log.hrl").
 
 
 %% API
@@ -177,7 +177,7 @@ handle_call({get_tun_in, {[_IF], SvcId}}, {Pid, _Tag} = From, #{?DNS_TUN_NAME :=
   ?INFO("get_tun_in request from:: ~p, SvcId:: ~p}", [From, SvcId]),
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcId),
   TunRef =
-    case tuncer:create("in_"++TunIf, [tun, no_pi, {active, false}]) of
+    case tuncer:create("in"++TunIf, [tun, no_pi, {active, false}]) of
       {ok, Ref} ->
         ?INFO("TUN In interface:: ~p is created", [SvcId]),
         Ref;
@@ -196,14 +196,14 @@ handle_call({get_tun_in, {[_IF], SvcId}}, {Pid, _Tag} = From, #{?DNS_TUN_NAME :=
         StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
         DynFltr = ["-m set --match-set d", IpSet, " dst", build_filter()],
         IpTabCmd = [
-          "ip link set up dev in_", TunIf, ";"
-          "sysctl -w net.ipv4.conf.in_", TunIf, ".rp_filter=0;"
-          "iptables -t nat -A mES_TUN -o in_", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+          "ip link set up dev in", TunIf, ";"
+          "sysctl -w net.ipv4.conf.in", TunIf, ".rp_filter=0;"
+          "iptables -t nat -A mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
           "iptables -t mangle -A mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
           "iptables -t mangle -A mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
         ],
         RtCmd = [
-          "ip route add default dev in_", TunIf, " table ", RtTbl, ";"
+          "ip route add default dev in", TunIf, " table ", RtTbl, ";"
           "ip rule add from ", TunnelIP, " iif ", DnsTunName, " lookup ", RtTbl, ";"
           "ip rule add fwmark ", Mark, " lookup ", RtTbl, ";"
         ],
@@ -222,7 +222,7 @@ handle_call({get_tun_out, {[_IF], SvcId}}, {Pid, _Tag} = From, State) ->
   ?INFO("get_tun_out request from:: ~p, SvcId:: ~p}", [From, SvcId]),
   TunIf = integer_to_list(SvcId),
   TunRef =
-    case tuncer:create("out_"++TunIf, [tun, no_pi, {active, false}]) of
+    case tuncer:create("out"++TunIf, [tun, no_pi, {active, false}]) of
       {ok, Ref} ->
         ?INFO("TUN Out interface:: ~p is created", [SvcId]),
         Ref;
@@ -235,11 +235,11 @@ handle_call({get_tun_out, {[_IF], SvcId}}, {Pid, _Tag} = From, State) ->
       ok ->
         TunnelIP = num_to_ip(SvcId),
         RtCmd = [
-          "ip link set up dev out_", TunIf, ";"
-          "sysctl -w net.ipv4.conf.out_", TunIf, ".rp_filter=0;"
+          "ip link set up dev out", TunIf, ";"
+          "sysctl -w net.ipv4.conf.out", TunIf, ".rp_filter=0;"
           "ip ru del to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
           "ip ru del to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
-          "ip ru add to ", TunnelIP, " iif out_", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
+          "ip ru add to ", TunnelIP, " iif out", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
         ],
         Res = os:cmd(RtCmd),
         ?INFO("get_tun_out request routing result:: ~s", [Res]),
@@ -279,7 +279,7 @@ handle_cast({setup_services, _BinarySvcDefJsonData}, State) ->
 %%    "iptables-save > ", filename:join([PrivPath, ?IPTABLES_SAVE]), ";"
 %%  ]),
   {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
-  {ok, SvcDefList, _} = jsone:try_decode(BinarySvcDefJsonData),
+  {ok, #{?SVC_DEF := SvcDefList}, _} = jsone:try_decode(BinarySvcDefJsonData),
   conf_svc_as_aot(SvcDefList),
   gen_server:cast(?SERVER, create_dns_tun),
   {noreply, State#{?SVC_DEF => SvcDefList}};
@@ -313,14 +313,14 @@ handle_cast({close_tun_in, {TunRef, SvcId}}, #{?DNS_TUN_NAME := DnsTunName} = St
   StaticFltr = ["-m set --match-set s", SvcIdStr, " dst", build_filter()],
   DynFltr = ["-m set --match-set d", SvcIdStr, " dst", build_filter()],
   IpTabCmd = [
-    "iptables -t nat -D mES_TUN -o in_", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+    "iptables -t nat -D mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
     "iptables -t mangle -D mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
     "iptables -t mangle -D mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
   ],
   RtCmd = [
     "ip rule del from ", TunnelIP, " iif ", DnsTunName, " lookup ", RtTbl, ";"
     "ip rule del fwmark ", Mark, " lookup ", RtTbl, ";"
-    "ip route del default dev in_", TunIf, " table ", RtTbl, ";"
+    "ip route del default dev in", TunIf, " table ", RtTbl, ";"
   ],
   Res = os:cmd([RtCmd, IpTabCmd, "conntrack -F"]),
   tuncer:destroy(TunRef),
@@ -331,7 +331,7 @@ handle_cast({close_tun_out, {TunRef, SvcId}}, State) ->
   SvcIdStr = integer_to_list(SvcId),
   TunnelIP = num_to_ip(SvcId),
   RtCmd = [
-    "ip ru del to ", TunnelIP, " iif out_", SvcIdStr, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip ru del to ", TunnelIP, " iif out", SvcIdStr, " lookup ", ?DNS_TUN_MARK, ";"
     "ip ru add to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
     "ip ru add to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
   ],

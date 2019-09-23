@@ -103,7 +103,7 @@
 -else.
   -define(LSAM_CFG_FILENAME, ?CONF_PATH ++ "lsam.json").
   -define(INTERFACES_CFG_FILENAME, ?CONF_PATH ++ "lsam-interfaces.json").
-  -define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "svcdef.json").
+  -define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "serviceDefinitions.json").
 -endif.
 
 -define(ROUTING_TEMPLATE, "routing.tpl").
@@ -222,7 +222,7 @@
 -define(DNS_TUN_MONITOR, dns_mon).  % name of DNS monitor TUN interface owner
 -define(DNS_TUN_MARK, "3"). % connection tracking mark for DNS TUN interface
 -define(DNS_TUN_CONFIGURED, dns_tun_cfg). % it's true if DNS TUN has been configured, like routing and iptables
--define(SVC_DEF, svc_def).
+-define(SVC_DEF, <<"svcDefs">>).
 -define(SVC_DEF_ID, <<"id">>).
 -define(SVC_as_AOT, <<"tunnel_down_as_AOT">>).
 -define(SVC_OPT_PARAMS, <<"optional_parameters">>).
