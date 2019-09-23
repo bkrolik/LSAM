@@ -104,7 +104,7 @@ init([]) ->
   PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
   FifoOut = open_pipe(PipeOutName, undefined),
   FifoIn = open_pipe(PipeInName, undefined),
-  ahpp_consumer:subscribe(self(), ["LSAM.reload"]),
+  ahpp_consumer:subscribe(self(), [?RELOAD_SUBS]),
   State = #{
     ?IS_PIPE_EVENT => false,
     ?RELOAD_REQ_ID => undefined,
@@ -187,9 +187,9 @@ netconfig_is_ready(info, {FifoIn, {data, Data}}, #{?FIFO_IN := FifoIn} = State) 
   gen_statem:cast(?SERVER, {pipe_event, string:lexemes(Data, [$\s,$\n])}),
   {keep_state, State#{?RELOAD_REQ_ID := undefined, ?IS_PIPE_EVENT := true}};
 
-netconfig_is_ready(info, {received, <<"eTunnel.reload">>, _Priority, BinJsonData} = Event, State) ->
+netconfig_is_ready(info, {received, ?RELOAD_SUBS, _Priority, JsonBinData} = Event, State) ->
   ?INFO("SCM2 request:: ~p in state:: netconfig_is_ready", [Event]),
-  JsonData = jsone:decode(BinJsonData),
+  JsonData = jsone:decode(JsonBinData),
   RequestId = maps:get(<<"revision_id">>, JsonData),
   lsam_sup:reload(reload),
   {next_state, netconfig_in_progress, State#{?RELOAD_REQ_ID := RequestId, ?IS_PIPE_EVENT := false}};

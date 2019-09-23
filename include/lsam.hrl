@@ -203,6 +203,7 @@
 -define(IS_PIPE_EVENT, is_pipe_event).
 -define(REASON, reason).
 -define(RELEASED, released).        % interface IP address is released by DHCP
+-define(RELOAD_SUBS, <<"LSAM.reload">>).
 -define(RELOAD_REQ_ID, <<"revision_id">>).
 -define(STATUS, <<"status">>).
 -define(ACK, "ok").
