@@ -124,10 +124,6 @@ init([]) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}).
-%% Called by reload/1 to avoid processing of reload requests in parallel
-handle_call(netconfig_set_config, _From, State) ->
-  UpdState = try_set_config(State),
-  {reply, ok, UpdState};
 
 handle_call(Request, From, State) ->
   ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p", [Request, From]),
