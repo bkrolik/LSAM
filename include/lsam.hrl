@@ -46,6 +46,7 @@
 -define(NAME, <<"name">>).              % network interface/device name e.g. "wan1", "lan0"
 -define(TYPE, <<"type">>).              % interface role e.g. "public" or "private"
 -define(DHCP, <<"dhcp">>).              % key of DHCP event
+-define(RELEASED, released).            % interface IP address is released by DHCP
 -define(MODE, <<"configurationMode">>). % interface mode "static" or "dhcp"
 -define(PUBLIC, <<"public">>).
 -define(PRIVATE, <<"private">>).
@@ -200,18 +201,17 @@
 -define(PIPE_OUT, pipe_out).
 -define(FIFO_IN, fifo_in).
 -define(FIFO_OUT, fifo_out).
--define(IS_PIPE_EVENT, is_pipe_event).
+-define(RESPONSE_TYPE, response_type).
 -define(REASON, reason).
--define(RELEASED, released).        % interface IP address is released by DHCP
--define(NETCONFIG_SUBS, <<"LSAM.netconfig.update">>).
--define(SVC_DEF_SUBS, <<"LSAM.service_defs.update">>).
+-define(NETCONFIG_RELOAD, <<"LSAM.netconfig.reload">>).
+-define(NETCONFIG_STATUS, <<"LSAM.netconfig.status">>).
+-define(SVC_DEF_RELOAD, <<"LSAM.service_defs.reload">>).
+-define(SVC_DEF_STATUS, <<"LSAM.service_defs.status">>).
 -define(REVISION_ID, <<"revision_id">>).
--define(LSAM_to_SCM_STATUS, <<"LSAM.status">>).
 -define(STATUS, <<"status">>).
 -define(ACK, "ok").
 -define(CONFIG_ERROR, "config_errror").
 -define(IPTABLES_ERROR, "iptables_error").
--define(RELOAD_TIMEOUT, 30000). % netconfig reload timeout on a pipe event
 %% END plumber module definitions
 
 %%--------------------------------------------------------------------

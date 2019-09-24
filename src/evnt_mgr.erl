@@ -44,8 +44,8 @@
   code_change/4,
   callback_mode/0,
   % state names:
-  netconfig_is_ready/3,
-  netconfig_in_progress/3
+  ready/3,
+  busy/3
 ]).
 
 -define(SERVER, ?MODULE).
@@ -104,15 +104,15 @@ init([]) ->
   PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
   FifoOut = open_pipe(PipeOutName, undefined),
   FifoIn = open_pipe(PipeInName, undefined),
-  ahpp_consumer:subscribe(self(), [?NETCONFIG_SUBS, ?SVC_DEF_SUBS]),
+  ahpp_consumer:subscribe(self(), [?NETCONFIG_RELOAD, ?SVC_DEF_RELOAD]),
   State = #{
-    ?IS_PIPE_EVENT => false,
+    ?RESPONSE_TYPE => false,
     ?REVISION_ID => undefined,
     ?PIPE_IN => PipeInName,
     ?FIFO_OUT => FifoOut,
     ?FIFO_IN => FifoIn
   },
-  {ok, netconfig_in_progress, State}.
+  {ok, busy, State}.
 
 
 %%--------------------------------------------------------------------
@@ -151,7 +151,7 @@ callback_mode() ->
 %% @end
 %%--------------------------------------------------------------------
 
-netconfig_is_ready(cast, {pipe_event, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
+ready(cast, {pipe_event, ["DHCP", Reason, Interface, GatewayIP]}, State) ->
   ?DEBUG("pipe_event, State:: ~p", [State]),
   Request = #{
     ?REASON => Reason,
@@ -159,51 +159,58 @@ netconfig_is_ready(cast, {pipe_event, ["DHCP", Reason, Interface, GatewayIP]}, S
     ?GATEWAY => GatewayIP
   },
   lsam_sup:reload(Request),
-  {next_state, netconfig_in_progress, State};
+  {next_state, busy, State};
 
-netconfig_is_ready(cast, {pipe_event, ["DHCP", Reason, Interface]}, State) ->
+ready(cast, {pipe_event, ["DHCP", Reason, Interface]}, State) ->
   ?DEBUG("pipe_event, State:: ~p", [State]),
   Request = #{
     ?REASON => Reason,
     ?NAME => Interface
   },
   lsam_sup:reload(Request),
-  {next_state, netconfig_in_progress, State};
+  {next_state, busy, State};
 
-netconfig_is_ready(cast, {pipe_event, ["IF-UP", Interface]}, State) ->
+ready(cast, {pipe_event, ["IF-UP", Interface]}, State) ->
   ?DEBUG("pipe_event, State:: ~p", [State]),
   Request = #{?NAME => Interface},
   lsam_sup:reload(Request),
-  {next_state, netconfig_in_progress, State};
+  {next_state, busy, State};
 
-netconfig_is_ready(cast, {pipe_event, ["RESTART", RevisionId]}, State) ->
+ready(cast, {pipe_event, ["RESTART", RevisionId]}, State) ->
   ?DEBUG("scm_event, State:: ~p", [State]),
   lsam_sup:reload(reload),
-  {next_state, netconfig_in_progress, State#{?REVISION_ID := RevisionId}};
+  {next_state, busy, State#{?REVISION_ID := RevisionId}};
 
-netconfig_is_ready(cast, {pipe_event, ["RELOAD", RevisionId]}, State) ->
+ready(cast, {pipe_event, ["RELOAD", RevisionId]}, State) ->
   ?DEBUG("scm_event, State:: ~p", [State]),
   lsam_sup:reload(reload),
-  {next_state, netconfig_in_progress, State#{?REVISION_ID := RevisionId}};
+  {next_state, busy, State#{?REVISION_ID := RevisionId}};
 
 %%-------------------------------
 %%
-netconfig_is_ready(info, {FifoIn, {data, Data}}, #{?FIFO_IN := FifoIn} = State) ->
+ready(info, {FifoIn, {data, Data}}, #{?FIFO_IN := FifoIn} = State) ->
   ?INFO("pipe-in data:: ~p in state: evnt_mgr_ready", [Data]),
   gen_statem:cast(?SERVER, {pipe_event, string:lexemes(Data, [$\s,$\n])}),
-  {keep_state, State#{?REVISION_ID := undefined, ?IS_PIPE_EVENT := true}};
+  {keep_state, State#{?REVISION_ID := undefined, ?RESPONSE_TYPE := pipe}};
 
-netconfig_is_ready(info, {received, ?NETCONFIG_SUBS, _Priority, JsonBinData} = Event, State) ->
-  ?INFO("SCM2 request:: ~p in state:: netconfig_is_ready", [Event]),
+ready(info, {received, ?NETCONFIG_RELOAD, _Priority, JsonBinData} = Event, State) ->
+  ?INFO("SCM2 request:: ~p in state:: ready", [Event]),
   JsonData = jsone:decode(JsonBinData),
-  RevisionId = maps:get(<<"revision_id">>, JsonData),
+  RevisionId = maps:get(?REVISION_ID, JsonData),
   lsam_sup:reload(reload),
-  {next_state, netconfig_in_progress, State#{?REVISION_ID := RevisionId, ?IS_PIPE_EVENT := false}};
+  {next_state, busy, State#{?REVISION_ID := RevisionId, ?RESPONSE_TYPE := ?NETCONFIG_STATUS}};
+
+ready(info, {received, ?SVC_DEF_RELOAD, _Priority, JsonBinData} = Event, State) ->
+  ?INFO("SCM2 request:: ~p in state:: ready", [Event]),
+  JsonData = jsone:decode(JsonBinData),
+  RevisionId = maps:get(?REVISION_ID, JsonData),
+  lsam_sup:reload(reload),
+  {next_state, busy, State#{?REVISION_ID := RevisionId, ?RESPONSE_TYPE := ?SVC_DEF_STATUS}};
 
 ?HANDLE_COMMON.
 
 %%-------------------------------
-netconfig_in_progress(info, Event, State) ->
+busy(info, Event, State) ->
   ?DEBUG("Posponed event:: ~p; State:: ~p", [Event, State]),
   {keep_state_and_data, postpone};
 
@@ -217,21 +224,21 @@ netconfig_in_progress(info, Event, State) ->
 
 handle_common(cast, {evnt_mgr_response,_} = Res, StateName, #{?REVISION_ID := undefined} = State) ->
   ?DEBUG("Got response:: ~p in state:: ~p that has no corresponding request ID", [Res, StateName]),
-  {next_state, netconfig_is_ready, State};
+  {next_state, ready, State};
 
 handle_common(cast, {evnt_mgr_response, Res}, StateName,
-    #{?REVISION_ID := ReqId, ?IS_PIPE_EVENT := true, ?FIFO_OUT :=FifoOut} = State) ->
+    #{?REVISION_ID := ReqId, ?RESPONSE_TYPE := pipe, ?FIFO_OUT :=FifoOut} = State) ->
   ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
   reply(FifoOut, Res, ReqId),
-  {next_state, netconfig_is_ready, State};
+  {next_state, ready, State};
 
 handle_common(cast, {evnt_mgr_response, Result}, StateName,
-    #{?REVISION_ID := ReqId, ?IS_PIPE_EVENT := false} = State) ->
+    #{?REVISION_ID := ReqId, ?RESPONSE_TYPE := ResType} = State) ->
   ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Result, StateName, ReqId]),
   ahpp_producer:send(
-    ?LSAM_to_SCM_STATUS,
+    ResType,
     jsone:encode([{?STATUS, list_to_binary(Result)}, {?REVISION_ID, ReqId}])),
-  {next_state, netconfig_is_ready, State};
+  {next_state, ready, State};
 
 handle_common(EventType, Event, StateName, _State) ->
   ?WARNING("Unexpected event:: {~p, ~p} in state:'~p'", [EventType, Event, StateName]),
