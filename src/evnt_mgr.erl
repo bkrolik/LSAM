@@ -104,7 +104,7 @@ init([]) ->
   PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
   FifoOut = open_pipe(PipeOutName, undefined),
   FifoIn = open_pipe(PipeInName, undefined),
-  ahpp_consumer:subscribe(self(), [?NETCONFIG_SUBS]),
+  ahpp_consumer:subscribe(self(), [?NETCONFIG_SUBS, ?SVC_DEF_SUBS]),
   State = #{
     ?IS_PIPE_EVENT => false,
     ?REVISION_ID => undefined,
@@ -225,12 +225,12 @@ handle_common(cast, {evnt_mgr_response, Res}, StateName,
   reply(FifoOut, Res, ReqId),
   {next_state, netconfig_is_ready, State};
 
-handle_common(cast, {evnt_mgr_response, Res}, StateName,
+handle_common(cast, {evnt_mgr_response, Result}, StateName,
     #{?REVISION_ID := ReqId, ?IS_PIPE_EVENT := false} = State) ->
-  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
+  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Result, StateName, ReqId]),
   ahpp_producer:send(
-    <<"LSAM.status">>,
-    jsone:encode([{?STATUS, list_to_binary(Res)}, {?REVISION_ID, ReqId}])),
+    ?LSAM_to_SCM_STATUS,
+    jsone:encode([{?STATUS, list_to_binary(Result)}, {?REVISION_ID, ReqId}])),
   {next_state, netconfig_is_ready, State};
 
 handle_common(EventType, Event, StateName, _State) ->

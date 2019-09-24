@@ -206,6 +206,7 @@
 -define(NETCONFIG_SUBS, <<"LSAM.netconfig.update">>).
 -define(SVC_DEF_SUBS, <<"LSAM.service_defs.update">>).
 -define(REVISION_ID, <<"revision_id">>).
+-define(LSAM_to_SCM_STATUS, <<"LSAM.status">>).
 -define(STATUS, <<"status">>).
 -define(ACK, "ok").
 -define(CONFIG_ERROR, "config_errror").
@@ -221,6 +222,7 @@
 -define(DNS_TUN_MARK, "3"). % connection tracking mark for DNS TUN interface
 -define(DNS_TUN_CONFIGURED, dns_tun_cfg). % it's true if DNS TUN has been configured, like routing and iptables
 -define(SVC_DEF, <<"svcDefs">>).
+-define(SVC_DEF_REV, <<"rev">>).
 -define(SVC_DEF_ID, <<"id">>).
 -define(SVC_as_AOT, <<"tunnel_down_as_AOT">>).
 -define(SVC_OPT_PARAMS, <<"optional_parameters">>).
