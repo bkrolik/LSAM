@@ -104,10 +104,10 @@ init([]) ->
   PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
   FifoOut = open_pipe(PipeOutName, undefined),
   FifoIn = open_pipe(PipeInName, undefined),
-  ahpp_consumer:subscribe(self(), [?RELOAD_SUBS]),
+  ahpp_consumer:subscribe(self(), [?NETCONFIG_SUBS]),
   State = #{
     ?IS_PIPE_EVENT => false,
-    ?RELOAD_REQ_ID => undefined,
+    ?REVISION_ID => undefined,
     ?PIPE_IN => PipeInName,
     ?FIFO_OUT => FifoOut,
     ?FIFO_IN => FifoIn
@@ -176,23 +176,29 @@ netconfig_is_ready(cast, {pipe_event, ["IF-UP", Interface]}, State) ->
   lsam_sup:reload(Request),
   {next_state, netconfig_in_progress, State};
 
-netconfig_is_ready(cast, {pipe_event, ["RELOAD", RequestId]}, State) ->
+netconfig_is_ready(cast, {pipe_event, ["RESTART", RevisionId]}, State) ->
   ?DEBUG("scm_event, State:: ~p", [State]),
   lsam_sup:reload(reload),
-  {next_state, netconfig_in_progress, State#{?RELOAD_REQ_ID := RequestId}};
+  {next_state, netconfig_in_progress, State#{?REVISION_ID := RevisionId}};
+
+netconfig_is_ready(cast, {pipe_event, ["RELOAD", RevisionId]}, State) ->
+  ?DEBUG("scm_event, State:: ~p", [State]),
+  lsam_sup:reload(reload),
+  {next_state, netconfig_in_progress, State#{?REVISION_ID := RevisionId}};
 
 %%-------------------------------
+%%
 netconfig_is_ready(info, {FifoIn, {data, Data}}, #{?FIFO_IN := FifoIn} = State) ->
   ?INFO("pipe-in data:: ~p in state: evnt_mgr_ready", [Data]),
   gen_statem:cast(?SERVER, {pipe_event, string:lexemes(Data, [$\s,$\n])}),
-  {keep_state, State#{?RELOAD_REQ_ID := undefined, ?IS_PIPE_EVENT := true}};
+  {keep_state, State#{?REVISION_ID := undefined, ?IS_PIPE_EVENT := true}};
 
-netconfig_is_ready(info, {received, ?RELOAD_SUBS, _Priority, JsonBinData} = Event, State) ->
+netconfig_is_ready(info, {received, ?NETCONFIG_SUBS, _Priority, JsonBinData} = Event, State) ->
   ?INFO("SCM2 request:: ~p in state:: netconfig_is_ready", [Event]),
   JsonData = jsone:decode(JsonBinData),
-  RequestId = maps:get(<<"revision_id">>, JsonData),
+  RevisionId = maps:get(<<"revision_id">>, JsonData),
   lsam_sup:reload(reload),
-  {next_state, netconfig_in_progress, State#{?RELOAD_REQ_ID := RequestId, ?IS_PIPE_EVENT := false}};
+  {next_state, netconfig_in_progress, State#{?REVISION_ID := RevisionId, ?IS_PIPE_EVENT := false}};
 
 ?HANDLE_COMMON.
 
@@ -209,22 +215,22 @@ netconfig_in_progress(info, Event, State) ->
 -spec handle_common(atom()|{atom(), term()}, term(), atom(), #{}) ->
   keep_state_and_data | {keep_state, #{}} | {next_state, atom, #{}}.
 
-handle_common(cast, {evnt_mgr_response,_} = Res, StateName, #{?RELOAD_REQ_ID := undefined} = State) ->
+handle_common(cast, {evnt_mgr_response,_} = Res, StateName, #{?REVISION_ID := undefined} = State) ->
   ?DEBUG("Got response:: ~p in state:: ~p that has no corresponding request ID", [Res, StateName]),
   {next_state, netconfig_is_ready, State};
 
 handle_common(cast, {evnt_mgr_response, Res}, StateName,
-    #{?RELOAD_REQ_ID := ReqId, ?IS_PIPE_EVENT := true, ?FIFO_OUT :=FifoOut} = State) ->
+    #{?REVISION_ID := ReqId, ?IS_PIPE_EVENT := true, ?FIFO_OUT :=FifoOut} = State) ->
   ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
   reply(FifoOut, Res, ReqId),
   {next_state, netconfig_is_ready, State};
 
 handle_common(cast, {evnt_mgr_response, Res}, StateName,
-    #{?RELOAD_REQ_ID := ReqId, ?IS_PIPE_EVENT := false} = State) ->
+    #{?REVISION_ID := ReqId, ?IS_PIPE_EVENT := false} = State) ->
   ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
   ahpp_producer:send(
     <<"LSAM.status">>,
-    jsone:encode([{?STATUS, list_to_binary(Res)}, {?RELOAD_REQ_ID, ReqId}])),
+    jsone:encode([{?STATUS, list_to_binary(Res)}, {?REVISION_ID, ReqId}])),
   {next_state, netconfig_is_ready, State};
 
 handle_common(EventType, Event, StateName, _State) ->
@@ -295,18 +301,18 @@ open_pipe(PipeName, Fifo) ->
   end.
 
 %%--------------------------------------------------------------------
--spec reply(Fifo, Response, RequestId) -> ok when
+-spec reply(Fifo, Response, RevisionId) -> ok when
       Fifo :: port(),
       Response :: string(),
-      RequestId :: string() | undefined.
+      RevisionId :: string() | undefined.
 
-reply(_,_,undefined = _RequestId) -> ok;
+reply(_,_,undefined = _RevisionId) -> ok;
 
 reply(undefined = _Fifo,_,_) ->
   ?WARNING("CANNOT REPLY: THERE IS NO pipe-out"), ok;
 
-reply(Fifo, Response, RequestId) ->
-  port_command(Fifo, list_to_binary([Response, " ", RequestId, "\n"])), ok.
+reply(Fifo, Response, RevisionId) ->
+  port_command(Fifo, list_to_binary([Response, " ", RevisionId, "\n"])), ok.
 
 %%--------------------------------------------------------------------
 
