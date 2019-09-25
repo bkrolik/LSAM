@@ -65,7 +65,7 @@ start_link() ->
 
 %%--------------------------------------------------------------------
 start() ->
-  gen_server:cast(?SERVER, {setup_services, placeholder}).
+  gen_server:cast(?SERVER, setup_services).
 
 restart() ->
   gen_server:cast(?SERVER, reset).
@@ -120,7 +120,7 @@ close_tun_out(Data) ->
   {stop, Reason :: term()} | ignore.
 init([]) ->
   process_flag(trap_exit, true),
-  ?INFO("mES server is started"),
+  ?INFO("mES SERVER IS STARTED"),
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
 %%  gen_server:cast(?SERVER, {setup_services, placeholder}),
 %%  gen_server:cast(?SERVER, mES_config_services),
@@ -271,7 +271,7 @@ handle_cast(reset, _State) ->
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
   {noreply, #{?DNS_TUN_NAME => DnsTunName, ?DNS_TUN_CONFIGURED => false}};
 
-handle_cast({setup_services, _BinarySvcDefJsonData}, State) ->
+handle_cast(setup_services, State) ->
   ?INFO("CONFIGURING Service Defenitions"),
 %%  PrivPath = code:priv_dir(?APP),
 %%  os:cmd([
@@ -279,20 +279,19 @@ handle_cast({setup_services, _BinarySvcDefJsonData}, State) ->
 %%    "iptables-save > ", filename:join([PrivPath, ?IPTABLES_SAVE]), ";"
 %%  ]),
   {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
-  {ok, #{?SVC_DEF := SvcDefList}, _} = jsone:try_decode(BinarySvcDefJsonData),
+  {ok, #{?SVC_DEF := SvcDefList, ?SVC_DEF_REV := Revision}, _} = jsone:try_decode(BinarySvcDefJsonData),
   conf_svc_as_aot(SvcDefList),
   gen_server:cast(?SERVER, create_dns_tun),
-  {noreply, State#{?SVC_DEF => SvcDefList}};
+  {noreply, State#{?SVC_DEF => SvcDefList, ?SVC_DEF_REV := Revision}};
 
 handle_cast(create_dns_tun, #{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF := SvcDefList} = State) ->
   DnsTunRef =
     case tuncer:create(DnsTunName, [tun, no_pi, {active, true}]) of
       {ok, Ref} ->
-%%        ok = persist(Ref, true),
         TunRouting = [
           "ip link set up dev ", DnsTunName, ";"
           "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
-          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+%%          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
           "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
           "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
           "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
