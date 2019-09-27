@@ -221,9 +221,10 @@
 -define(DNS_TUN_MONITOR, dns_mon).  % name of DNS monitor TUN interface owner
 -define(DNS_TUN_MARK, "3"). % connection tracking mark for DNS TUN interface
 -define(DNS_TUN_CONFIGURED, dns_tun_cfg). % it's true if DNS TUN has been configured, like routing and iptables
--define(SVC_DEF, <<"svcDefs">>).
+-define(SVC_DEF_LIST, <<"svcDefs">>).
 -define(SVC_DEF_REV, <<"rev">>).
 -define(SVC_DEF_ID, <<"id">>).
+-define(SVC_DEF_IP, <<"service_ip">>).
 -define(SVC_as_AOT, <<"tunnel_down_as_AOT">>).
 -define(SVC_OPT_PARAMS, <<"optional_parameters">>).
 -define(RT_RULES_SAVE, "rules.sav").
