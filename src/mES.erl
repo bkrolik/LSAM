@@ -400,8 +400,8 @@ conf_svc_as_aot([]) -> ok;
 conf_svc_as_aot([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := true}} | Tail]) ->
   SvcIPStr = integer_to_list(SvcIP),
   IpsetCmd = [
-    "ipset -! n d", SvcIPStr, ";"  % create ipset tables that are used in iptables
-    "ipset -! n s", SvcIPStr, ";"
+    "ipset create -exist d", SvcIPStr, " hash:ip;"  % create ipset tables that are used in iptables
+    "ipset create -exist s", SvcIPStr, " hash:ip;"
   ],
   os:cmd(IpsetCmd),
   conf_svc_as_aot(Tail);
@@ -410,8 +410,8 @@ conf_svc_as_aot([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := fal
   StaticFltr = ["-m set --match-set s", SvcIPStr, " dst", build_filter()],
   DynFltr = ["-m set --match-set d", SvcIPStr, " dst", build_filter()],
   IpsetCmd = [
-    "ipset -! n d", SvcIPStr, ";"  % create ipset tables that are used in iptables
-    "ipset -! n s", SvcIPStr, ";"
+    "ipset create -exist d", SvcIPStr, " hash:ip;"  % create ipset tables that are used in iptables
+    "ipset create -exist s", SvcIPStr, " hash:ip;"
   ],
   IpTabCmd =
     [
