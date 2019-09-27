@@ -96,7 +96,7 @@ close_tun_in(Data) ->
 get_tun_out(Iface_SvcId) ->
   gen_server:call(?SERVER, {get_tun_out, Iface_SvcId}).
 
--spec close_tun_out({TunRef :: pid(), SvcId :: integer()}, SvcIP :: pos_integer()) -> ok.
+-spec close_tun_out({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
 close_tun_out(Data) ->
   gen_server:cast(?SERVER, {close_tun_out, Data}).
 
