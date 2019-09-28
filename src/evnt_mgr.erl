@@ -204,7 +204,7 @@ ready(info, {received, ?SVC_DEF_RELOAD, _Priority, JsonBinData} = Event, State) 
   ?INFO("SCM2 request:: ~p in state:: ready", [Event]),
   JsonData = jsone:decode(JsonBinData),
   RevisionId = maps:get(?REVISION_ID, JsonData),
-  lsam_sup:reload(reload),
+  mES:reload(),
   {next_state, busy, State#{?REVISION_ID := RevisionId, ?RESPONSE_TYPE := ?SVC_DEF_STATUS}};
 
 ?HANDLE_COMMON.

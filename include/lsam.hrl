@@ -93,7 +93,6 @@
 -else.
   -define(LSAM_CFG_FILENAME, ?CONF_PATH ++ "lsam.json").
   -define(INTERFACES_CFG_FILENAME, ?CONF_PATH ++ "lsam-interfaces.json").
-  -define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "serviceDefinitions.json").
 -endif.
 
 -define(ROUTING_TEMPLATE, "routing.tpl").
@@ -216,6 +215,7 @@
 
 %%--------------------------------------------------------------------
 %% BEGIN mES module definitions
+-define(mES_DEF_CFG_FILENAME, ?CONF_PATH ++ "serviceDefinitions.json").
 -define(DNS_TUN_NAME, dns_tun).
 -define(DNS_TUN_REF, dns_ref).
 -define(DNS_TUN_MONITOR, dns_mon).  % name of DNS monitor TUN interface owner
