@@ -162,7 +162,7 @@ handle_call(mES_reset, _FROM, State) ->
 
 handle_call({get_dns_tun, _DnsTunIP}, _From, #{?DNS_TUN_REF := undefined} = State) ->
   ?NOTICE("get_dns_tun request: DNS TUN interface has not been ready yet"),
-  {noreply, State};
+  {reply, busy, State};
 
 handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_REF := DnsTunRef} = State) ->
   ?INFO("handover DNS TUN interface control to:: ~p(~p)", [?DNS_TUN_MONITOR, From]),
