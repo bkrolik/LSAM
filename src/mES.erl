@@ -128,9 +128,9 @@ init([]) ->
   ?INFO("mES SERVER IS STARTED"),
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
   State = #{
-    ?DNS_TUN_CONFIGURED => false,
     ?DNS_TUN_NAME => DnsTunName,
     ?DNS_TUN_REF => undefined,
+    ?DNS_TUN_IP => undefined,
     ?SVC_DEF_REV => undefined,
     ?SVC_DEF_LIST => []
   },
@@ -155,13 +155,16 @@ init([]) ->
 handle_call(mES_reset, _FROM, State) ->
   ?INFO("mES server is re-loaded"),
   NewState = State#{
-    ?DNS_TUN_CONFIGURED => false,
     ?SVC_DEF_REV => undefined,
     ?SVC_DEF_LIST => []
   },
   {noreply, NewState};
 
-handle_call({get_dns_tun, _DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := true, ?DNS_TUN_REF := DnsTunRef} = State) ->
+handle_call({get_dns_tun, _DnsTunIP}, _From, #{?DNS_TUN_REF := undefined} = State) ->
+  ?NOTICE("get_dns_tun request: DNS TUN interface has not been ready yet"),
+  {noreply, State};
+
+handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_REF := DnsTunRef} = State) ->
   ?INFO("handover DNS TUN interface control to:: ~p(~p)", [?DNS_TUN_MONITOR, From]),
   Reply =
     case tuncer:controlling_process(DnsTunRef, Pid) of
@@ -189,7 +192,7 @@ handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_REF := DnsTu
         ?WARNING("can't handover DNS TUN to:: ~p", [From]),
         {error, Error}
     end,
-  {reply, Reply, State#{?DNS_TUN_CONFIGURED => true}};
+  {reply, Reply, State#{?DNS_TUN_IP := DnsTunIP}};
 
 handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("get_tun_in request from:: ~p, SvcIP:: ~p}", [From, SvcIP]),
@@ -496,7 +499,7 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC
     end,
   State#{?DNS_TUN_REF => DnsTunRef};
 
-configure_dns_tun(#{?DNS_TUN_CONFIGURED := false, ?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
   TunRouting = [
     "ip link set up dev ", DnsTunName, ";"
     "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
@@ -504,10 +507,12 @@ configure_dns_tun(#{?DNS_TUN_CONFIGURED := false, ?DNS_TUN_NAME := DnsTunName, ?
     "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
     "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
     "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
   ],
   Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
   ?INFO("DNS TUN routing is added; result:: ~s", [Res]),
-  State#{?DNS_TUN_CONFIGURED => true}.
+  State.
 
 %--------------------------------------------------------------------
 fwd_svc_dns([]) -> [];

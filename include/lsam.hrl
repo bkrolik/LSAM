@@ -216,11 +216,11 @@
 %%--------------------------------------------------------------------
 %% BEGIN mES module definitions
 -define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "serviceDefinitions.json").
--define(DNS_TUN_NAME, dns_tun).
+-define(DNS_TUN_NAME, dns_tun_name).
 -define(DNS_TUN_REF, dns_ref).
 -define(DNS_TUN_MONITOR, dns_mon).  % name of DNS monitor TUN interface owner
 -define(DNS_TUN_MARK, "3"). % connection tracking mark for DNS TUN interface
--define(DNS_TUN_CONFIGURED, dns_tun_cfg). % it's true if DNS TUN has been configured, like routing and iptables
+-define(DNS_TUN_IP, dns_tun_ip).
 -define(SVC_DEF_LIST, <<"svcDefs">>).
 -define(SVC_DEF_REV, <<"rev">>).
 -define(SVC_DEF_ID, <<"id">>).
