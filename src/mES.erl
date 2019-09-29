@@ -281,7 +281,7 @@ handle_call(Request, From, State) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}.
 
-handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV => Revision} = State) ->
+handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision} = State) ->
   ?INFO("CONFIGURING Service Defenitions"),
   {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
   {ok, #{?SVC_DEF_LIST := NewSvcDefList, ?SVC_DEF_REV := NewRevision}, _} = jsone:try_decode(BinarySvcDefJsonData),
