@@ -506,7 +506,7 @@ configure_dns_tun(#{?DNS_TUN_CONFIGURED := false, ?DNS_TUN_NAME := DnsTunName, ?
     "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
   ],
   Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
-  ?INFO("DNS TUN interface is added ref:: ~p, routing result:: ~s", [Ref, Res]),
+  ?INFO("DNS TUN routing is added; result:: ~s", [Res]),
   State#{?DNS_TUN_CONFIGURED => true}.
 
 %--------------------------------------------------------------------
