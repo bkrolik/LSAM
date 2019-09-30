@@ -499,20 +499,23 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC
     end,
   State#{?DNS_TUN_REF => DnsTunRef};
 
-configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
-  TunRouting = [
-    "ip link set up dev ", DnsTunName, ";"
-    "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
-%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
-    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
-    "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
-    "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
-    "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
-    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
-  ],
-  Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
-  ?INFO("DNS TUN routing is added; result:: ~s", [Res]),
+configure_dns_tun(State) ->
   State.
+
+%%configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
+%%  TunRouting = [
+%%    "ip link set up dev ", DnsTunName, ";"
+%%    "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
+%%%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+%%    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+%%    "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
+%%    "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+%%    "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+%%    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+%%  ],
+%%  Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
+%%  ?INFO("DNS TUN routing is added; result:: ~s", [Res]),
+%%  State.
 
 %--------------------------------------------------------------------
 fwd_svc_dns([]) -> [];
