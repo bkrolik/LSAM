@@ -106,7 +106,7 @@ init([]) ->
   FifoIn = open_pipe(PipeInName, undefined),
   ahpp_consumer:subscribe(self(), [?NETCONFIG_RELOAD, ?SVC_DEF_RELOAD]),
   State = #{
-    ?RESPONSE_TYPE => false,
+    ?RESPONSE_TYPE => undefined,
     ?REVISION_ID => undefined,
     ?PIPE_IN => PipeInName,
     ?FIFO_OUT => FifoOut,
@@ -230,7 +230,7 @@ handle_common(cast, {evnt_mgr_response, Res}, StateName,
     #{?REVISION_ID := ReqId, ?RESPONSE_TYPE := pipe, ?FIFO_OUT :=FifoOut} = State) ->
   ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
   reply(FifoOut, Res, ReqId),
-  {next_state, ready, State};
+  {next_state, ready, State#{?REVISION_ID := undefined, ?RESPONSE_TYPE := undefined}};
 
 handle_common(cast, {evnt_mgr_response, Result}, StateName,
     #{?REVISION_ID := ReqId, ?RESPONSE_TYPE := ResType} = State) ->
@@ -238,7 +238,7 @@ handle_common(cast, {evnt_mgr_response, Result}, StateName,
   ahpp_producer:send(
     ResType,
     jsone:encode([{?STATUS, list_to_binary(Result)}, {?REVISION_ID, ReqId}])),
-  {next_state, ready, State};
+  {next_state, ready, State#{?REVISION_ID := undefined, ?RESPONSE_TYPE := undefined}};
 
 handle_common(EventType, Event, StateName, _State) ->
   ?WARNING("Unexpected event:: {~p, ~p} in state:'~p'", [EventType, Event, StateName]),
