@@ -284,7 +284,7 @@ handle_call(Request, From, State) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}.
 
-handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision} = State) ->
+handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("CONFIGURING Service Defenitions"),
   {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
   {ok, #{?SVC_DEF_LIST := NewSvcDefList, ?SVC_DEF_REV := NewRevision}, _} = jsone:try_decode(BinarySvcDefJsonData),
@@ -292,7 +292,7 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision} 
     case Revision == NewRevision of
       true -> State;
       false ->
-        UpdSvcDefList = del_old_svc_def(SvcDefList, NewSvcDefList),
+        UpdSvcDefList = del_old_svc_def(SvcDefList, NewSvcDefList, DnsTunName),
         block_svc_as_AOT(UpdSvcDefList),
         configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList})
     end,
@@ -405,19 +405,19 @@ is_svc_def(SvcId, [#{?SVC_DEF_ID := SvcId} | _]) -> true;
 is_svc_def(SvcId, [_| Tail]) -> is_svc_def(SvcId, Tail).
 
 %--------------------------------------------------------------------
-del_old_svc_def([], NewSvcDefList) -> NewSvcDefList;
+del_old_svc_def([], NewSvcDefList,_) -> NewSvcDefList;
 
-del_old_svc_def([OldSvcDef | Tail], NewSvcDefList) ->
+del_old_svc_def([OldSvcDef | Tail], NewSvcDefList, DnsTunName) ->
   case lists:member(OldSvcDef, NewSvcDefList) of
     true ->
-      del_old_svc_def(Tail, NewSvcDefList -- OldSvcDef);
+      del_old_svc_def(Tail, NewSvcDefList -- OldSvcDef, DnsTunName);
     false ->
-      del_svc_def_rules(OldSvcDef),
-      del_old_svc_def(Tail, NewSvcDefList)
+      del_svc_def_rules(OldSvcDef, DnsTunName),
+      del_old_svc_def(Tail, NewSvcDefList, DnsTunName)
   end.
 
 %--------------------------------------------------------------------
-del_svc_def_rules(#{?SVC_DEF_IP := SvcIP}) ->
+del_svc_def_rules(#{?SVC_DEF_IP := SvcIP}, DnsTunName) ->
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunnelIP = num_to_ip(SvcIP),
   StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
@@ -441,7 +441,7 @@ del_svc_def_rules(#{?SVC_DEF_IP := SvcIP}) ->
     {"<IPSET>", IpSet},
     {"<TUNNEL_IP>", TunnelIP},
     {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
-    {"<DNS_TUN>", ?DNS_TUN_NAME},
+    {"<DNS_TUN>", DnsTunName},
     {"<TBL>", RtTbl},
     {"<MARK>", Mark},
     {"<TUNIF>", TunIf}
