@@ -72,7 +72,7 @@ reload() ->
   gen_server:cast(?SERVER, mES_start).
 
 restart() ->
-  gen_server:call(?SERVER, mES_reset),
+  gen_server:cast(?SERVER, mES_reset),
   gen_server:cast(?SERVER, mES_start).
 
 %%--------------------------------------------------------------------
@@ -151,14 +151,6 @@ init([]) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}.
-
-handle_call(mES_reset, _FROM, State) ->
-  ?INFO("mES server is re-loaded"),
-  NewState = State#{
-    ?SVC_DEF_REV => undefined,
-    ?SVC_DEF_LIST => []
-  },
-  {noreply, NewState};
 
 handle_call({get_dns_tun, _DnsTunIP}, _From, #{?DNS_TUN_REF := undefined} = State) ->
   ?NOTICE("get_dns_tun request: DNS TUN interface has not been ready yet"),
@@ -284,6 +276,14 @@ handle_call(Request, From, State) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}.
 
+handle_cast(mES_reset, State) ->
+  ?INFO("mES server is re-loaded"),
+  NewState = State#{
+    ?SVC_DEF_REV => undefined,
+    ?SVC_DEF_LIST => []
+  },
+  {noreply, NewState};
+
 handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("CONFIGURING Service Defenitions"),
   {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
@@ -297,6 +297,7 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, 
         configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList})
     end,
   evnt_mgr:send_response(?ACK),
+  dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
   {noreply, NewState#{?SVC_DEF_LIST => NewSvcDefList, ?SVC_DEF_REV => NewRevision}};
 
 handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}}, #{?DNS_TUN_NAME := DnsTunName} = State) ->
