@@ -204,8 +204,8 @@
 -define(REASON, reason).
 -define(NETCONFIG_RELOAD, <<"LSAM.netconfig.reload">>).
 -define(NETCONFIG_STATUS, <<"LSAM.netconfig.status">>).
--define(SVC_DEF_RELOAD, <<"LSAM.service_defs.reload">>).
--define(SVC_DEF_STATUS, <<"LSAM.service_defs.status">>).
+-define(SVC_DEF_RELOAD, <<"LSAM.svcdef.reload">>).
+-define(SVC_DEF_STATUS, <<"LSAM.svcdef.status">>).
 -define(REVISION_ID, <<"revision_id">>).
 -define(STATUS, <<"status">>).
 -define(ACK, "ok").
