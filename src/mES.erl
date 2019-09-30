@@ -25,7 +25,7 @@
   start_link/0,
 
   start/0,
-  restart/0,
+  reset/0,
   reload/0,
 
   get_dns_tun/1,
@@ -71,9 +71,8 @@ start() ->
 reload() ->
   gen_server:cast(?SERVER, mES_start).
 
-restart() ->
-  gen_server:cast(?SERVER, mES_reset),
-  gen_server:cast(?SERVER, mES_start).
+reset() ->
+  gen_server:cast(?SERVER, mES_reset).
 
 %%--------------------------------------------------------------------
 -spec get_dns_tun(DnsTunIP :: list()) ->

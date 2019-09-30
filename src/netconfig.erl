@@ -79,18 +79,18 @@ start_link() ->
 reload(#{?REASON := Reason, ?NAME := IF} = Request)
   when Reason == "RELEASE" ; Reason == "EXPIRE" ->
   ?INFO("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
+  mES:reset(),
   gen_server:cast(?SERVER, {netconfig_reset_config, #{?DHCP => #{IF => ?RELEASED}}});
 
 %% new default gateway event from DHCP client
 reload(#{?NAME := IF, ?GATEWAY := GwIP} = Request) ->
   ?INFO("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
+  mES:reset(),
   gen_server:cast(?SERVER, {netconfig_reset_config, #{?DHCP => #{IF => GwIP}}});
 
 reload(Request) ->
   ?INFO("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
+  mES:reset(),
   gen_server:cast(?SERVER, {netconfig_reset_config, #{}}).
 
 %%%===================================================================
