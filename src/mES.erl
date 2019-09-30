@@ -410,7 +410,7 @@ del_old_svc_def([], NewSvcDefList,_) -> NewSvcDefList;
 del_old_svc_def([OldSvcDef | Tail], NewSvcDefList, DnsTunName) ->
   case lists:member(OldSvcDef, NewSvcDefList) of
     true ->
-      del_old_svc_def(Tail, NewSvcDefList -- OldSvcDef, DnsTunName);
+      del_old_svc_def(Tail, NewSvcDefList -- [OldSvcDef], DnsTunName);
     false ->
       del_svc_def_rules(OldSvcDef, DnsTunName),
       del_old_svc_def(Tail, NewSvcDefList, DnsTunName)
