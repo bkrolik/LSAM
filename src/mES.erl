@@ -322,7 +322,8 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, 
       false ->
         UpdSvcDefList = del_old_svc_def(SvcDefList, NewSvcDefList, DnsTunName),
         block_svc_as_AOT(UpdSvcDefList),
-        configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList})
+        configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList}),
+        restore_tunneling(UpdSvcDefList, DnsTunName)
     end,
   evnt_mgr:send_response(?ACK),
   dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
@@ -576,6 +577,42 @@ fwd_svc_dns_rules(Action, TunnelIP, DnsTunMark) ->
     {"<DNS_TUN_MARK>", DnsTunMark}
   ]).
 
+%--------------------------------------------------------------------
+restore_tunneling([],_) -> ok;
+
+restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
+  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
+  TunnelIP = num_to_ip(SvcIP),
+  case aTunnel_sup:has_tun(in, SvcIP) of
+    false -> ok;
+    true ->
+      StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
+      DynFltr = ["-m set --match-set d", IpSet, " dst", build_filter()],
+      IpTabCmd = [
+        "iptables -t nat -A mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+        "iptables -t mangle -A mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
+        "iptables -t mangle -A mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
+      ],
+      RtCmd = [
+        "ip route add default dev in", TunIf, " table ", RtTbl, ";"
+        "ip rule add from ", TunnelIP, " iif ", DnsTunName, " lookup ", RtTbl, ";"
+        "ip rule add fwmark ", Mark, " lookup ", RtTbl, ";"
+      ],
+      Res = os:cmd([IpTabCmd, RtCmd, "conntrack -F"]),
+      ?INFO("Restore tun IN:: ~p; result:: ~p", [TunnelIP, Res])
+  end,
+  case aTunnel_sup:has_tun(out, SvcIP) of
+    false -> ok;
+    true ->
+      RtCmd = [
+        "ip ru del to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+        "ip ru del to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+        "ip ru add to ", TunnelIP, " iif out", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
+      ],
+      Res = os:cmd(RtCmd),
+      ?INFO("Restore tun OUT:: ~p; result:: ~p", [TunnelIP, Res])
+  end,
+  restore_tunneling(Tail, DnsTunName).
 %--------------------------------------------------------------------
 str_replace(Text, []) -> Text;
 str_replace(Text, [{Pattern, Value} | Tail]) ->
