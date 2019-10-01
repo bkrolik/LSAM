@@ -544,22 +544,23 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC
   restore_tunneling(SvcDefList, DnsTunName),
   State#{?DNS_TUN_REF => DnsTunRef};
 
-%% It was netconfig reload
-configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+%% It is netconfig reload
+configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
   TunRouting = [
 %%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
     "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
     "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
     "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK
   ],
   Res = os:cmd([TunRouting, fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
   ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
   restore_tunneling(SvcDefList, DnsTunName),
   State;
 
-%% It was scvdef reload
-configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
-  restore_tunneling(SvcDefList, DnsTunName),
+%% It is scvdef reload
+configure_dns_tun(State) ->
   State.
 
 %%configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
