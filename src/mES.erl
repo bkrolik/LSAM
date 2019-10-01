@@ -322,8 +322,7 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, 
       false ->
         UpdSvcDefList = del_old_svc_def(SvcDefList, NewSvcDefList, DnsTunName),
         block_svc_as_AOT(UpdSvcDefList),
-        configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList}),
-        restore_tunneling(UpdSvcDefList, DnsTunName)
+        configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList})
     end,
   evnt_mgr:send_response(?ACK),
   dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
@@ -541,9 +540,11 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC
         ?WARNING("can't create DNS TUN interface:: ~p error:: ~p", [DnsTunName, Error]),
         undefined
     end,
+  restore_tunneling(SvcDefList, DnsTunName),
   State#{?DNS_TUN_REF => DnsTunRef};
 
-configure_dns_tun(State) ->
+configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+  restore_tunneling(SvcDefList, DnsTunName),
   State.
 
 %%configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
