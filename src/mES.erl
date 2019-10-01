@@ -88,12 +88,14 @@ get_dns_tun(DnsTunIP) ->
 -spec close_dns_tun(TunRef :: pid()) -> ok.
 close_dns_tun(TunRef) when is_pid(TunRef) ->
   case whereis(?SERVER) of
-    undefined -> ok;
+    undefined ->
+      ?WARNING("mES IS DOWN");
     Pid ->
       tuncer:controlling_process(TunRef, Pid),
       gen_server:cast(?SERVER, {close_dns_tun, TunRef})
   end;
-close_dns_tun(_) -> ok.
+close_dns_tun(Data) ->
+  ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
 
 %%--------------------------------------------------------------------
 -spec get_tun_in({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
@@ -104,12 +106,14 @@ get_tun_in(Iface_SvcId) ->
 -spec close_tun_in({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
 close_tun_in({TunRef,_,_} = Data) when is_pid(TunRef) ->
   case whereis(?SERVER) of
-    undefined -> ok;
+    undefined ->
+      ?WARNING("mES IS DOWN");
     Pid ->
       tuncer:controlling_process(TunRef, Pid),
       gen_server:cast(?SERVER, {close_tun_in, Data})
   end;
-close_tun_in(_) -> ok.
+close_tun_in(Data) ->
+  ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
 
 %%--------------------------------------------------------------------
 -spec get_tun_out({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
@@ -120,11 +124,14 @@ get_tun_out(Iface_SvcId) ->
 -spec close_tun_out({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
 close_tun_out({TunRef,_,_} = Data) when is_pid(TunRef) ->
   case whereis(?SERVER) of
-    undefined -> ok;
+    undefined ->
+      ?WARNING("mES IS DOWN");
     Pid ->
       tuncer:controlling_process(TunRef, Pid),
       gen_server:cast(?SERVER, {close_tun_out, Data})
-  end.
+  end;
+close_tun_out(Data) ->
+  ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
 
 %%%===================================================================
 %%% gen_server callbacks
