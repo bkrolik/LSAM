@@ -552,7 +552,7 @@ configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS
     "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
     "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
     "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
-    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK
+    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
   ],
   Res = os:cmd([TunRouting, fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
   ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
