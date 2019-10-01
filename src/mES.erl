@@ -604,13 +604,13 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
   case aTunnel_sup:has_tun(out, SvcIP) of
     false -> ok;
     true ->
-      RtCmd = [
+      RtCmd2 = [
         "ip ru del to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
         "ip ru del to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
         "ip ru add to ", TunnelIP, " iif out", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
       ],
-      Res = os:cmd(RtCmd),
-      ?INFO("Restore tun OUT:: ~p; result:: ~p", [TunnelIP, Res])
+      Res2 = os:cmd(RtCmd2),
+      ?INFO("Restore tun OUT:: ~p; result:: ~p", [TunnelIP, Res2])
   end,
   restore_tunneling(Tail, DnsTunName).
 %--------------------------------------------------------------------
