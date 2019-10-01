@@ -29,6 +29,7 @@
   reload/0,
 
   get_dns_tun/1,
+  close_dns_tun/1,
 
   get_tun_in/1,
   close_tun_in/1,
@@ -83,6 +84,10 @@ get_dns_tun(DnsTunIP) when is_list(DnsTunIP) ->
 get_dns_tun(DnsTunIP) ->
   ?WARNING("wrong DNS TUN interface IP format:: ~p", [DnsTunIP]),
   {error, wrong_ip}.
+
+-spec close_dns_tun(TunRef :: pid()) -> ok.
+close_dns_tun(TunRef) ->
+  gen_server:cast(?SERVER, {close_dns_tun, TunRef}).
 
 %%--------------------------------------------------------------------
 -spec get_tun_in({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
@@ -299,6 +304,20 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, 
   dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
   {noreply, NewState#{?SVC_DEF_LIST => NewSvcDefList, ?SVC_DEF_REV => NewRevision}};
 
+handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+  ?INFO("CLOSE_DNS_TUN REQUEST"),
+  Cmd = [
+    "iptables -t mangle -D DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+    "ip route del default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
+    "ip rule del fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule del to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule del to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+  ],
+  Res = os:cmd([Cmd, fwd_svc_dns("del", SvcDefList), "conntrack -F"]),
+  ?INFO("DNS TUN interface is closed ref:: ~p, routing result:: ~s", [TunRef, Res]),
+  tuncer:destroy(TunRef),
+  {noreply, State};
+
 handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}}, #{?DNS_TUN_NAME := DnsTunName} = State) ->
   SvcIPStr = integer_to_list(SvcIP),
   Mark = RtTbl = TunIf = SvcIPStr,
@@ -490,7 +509,7 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC
           "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
           "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
         ],
-        Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
+        Res = os:cmd([TunRouting, fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
         ?INFO("DNS TUN interface is added ref:: ~p, routing result:: ~s", [Ref, Res]),
         Ref;
       Error ->
@@ -518,16 +537,17 @@ configure_dns_tun(State) ->
 %%  State.
 
 %--------------------------------------------------------------------
-fwd_svc_dns([]) -> [];
-fwd_svc_dns([#{?SVC_DEF_IP := SvcIP} | Tail]) ->
+fwd_svc_dns(_,[]) -> [];
+fwd_svc_dns(Action, [#{?SVC_DEF_IP := SvcIP} | Tail]) ->
   TunnelIP = num_to_ip(SvcIP),
-  [fwd_svc_dns_rules(TunnelIP, ?DNS_TUN_MARK) | fwd_svc_dns(Tail)].
+  [fwd_svc_dns_rules(Action, TunnelIP, ?DNS_TUN_MARK) | fwd_svc_dns(Action, Tail)].
 
-fwd_svc_dns_rules(TunnelIP, DnsTunMark) ->
+fwd_svc_dns_rules(Action, TunnelIP, DnsTunMark) ->
   Text =
-    "ip rule add to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-    "ip rule add to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; ",
+    "ip rule <ACTION> to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+    "ip rule <ACTION> to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; ",
   str_replace(Text, [
+    {"<ACTION>", Action},
     {"<TUNNEL_IP>", TunnelIP},
     {"<DNS_TUN_MARK>", DnsTunMark}
   ]).
