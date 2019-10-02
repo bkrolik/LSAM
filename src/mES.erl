@@ -602,7 +602,7 @@ restore_tunneling([],_) -> ok;
 restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunnelIP = num_to_ip(SvcIP),
-  case aTunnel_sup:has_tun({in, SvcIP}) of
+  case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({in, SvcIP}) of
     false -> ok;
     true ->
       StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
@@ -620,7 +620,7 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
       Res = os:cmd([IpTabCmd, RtCmd, "conntrack -F"]),
       ?INFO("Restore tun IN:: ~p; result:: ~p", [TunnelIP, Res])
   end,
-  case aTunnel_sup:has_tun({out, SvcIP}) of
+  case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({out, SvcIP}) of
     false -> ok;
     true ->
       RtCmd2 = [
