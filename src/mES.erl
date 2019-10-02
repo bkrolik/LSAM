@@ -325,7 +325,7 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, 
         configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList})
     end,
   evnt_mgr:send_response(?ACK),
-  dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
+%%  dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
   {noreply, NewState#{?SVC_DEF_LIST => NewSvcDefList, ?SVC_DEF_REV => NewRevision}};
 
 handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
