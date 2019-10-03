@@ -1,7 +1,7 @@
 #!/bin/sh
 
-PIPE_NAME=/tmp/erl_pipes/lsam\@localhost/lsam-in.pipe
+PIPE_NAME=/tmp/erl_pipes/lsam-in.pipe
 if [ "$IFACE" = wan1 ] || [ "$IFACE" = wan2 ]  || [ "$IFACE" = lan0 ]; then
-   echo "IF-UP $IFACE" > $PIPE_NAME &
+   [ -p $PIPE_NAME ] $$ echo "IF-UP $IFACE" > $PIPE_NAME &
 #   HOME=/root /usr/local/lsam/bin/lsam eval "lsam_sup:restart(\"IF-UP:$IFACE\")." &
 fi
