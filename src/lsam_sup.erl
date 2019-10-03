@@ -35,7 +35,7 @@
 
 -behaviour(supervisor).
 
--include("log.hrl").
+-include_lib("erlutil/include/log.hrl").
 -include("lsam.hrl").
 
 %% API
@@ -71,14 +71,14 @@ reload(Msg) ->
 
 restart() ->
   ?INFO("LSAM got request to restart"),
-  supervisor:terminate_child(?SERVER, plumber),
+  supervisor:terminate_child(?SERVER, evnt_mgr),
   supervisor:terminate_child(?SERVER, mES),
   supervisor:terminate_child(?SERVER, netconfig),
   supervisor:terminate_child(?SERVER, pinger_sup),
   supervisor:restart_child(?SERVER, pinger_sup),
   supervisor:restart_child(?SERVER, mES),
   supervisor:restart_child(?SERVER, netconfig),
-  supervisor:restart_child(?SERVER, plumber).
+  supervisor:restart_child(?SERVER, evnt_mgr).
 
 %%====================================================================
 %% Supervisor callbacks
@@ -136,12 +136,12 @@ init([]) ->
       modules => [netconfig]
     },
     #{
-      id => plumber,
-      start => {plumber, start_link, []},
+      id => evnt_mgr,
+      start => {evnt_mgr, start_link, []},
       restart => Restart,
       shutdown => Shutdown,
       type => worker,
-      modules => [plumber]
+      modules => [evnt_mgr]
     }
   ],
 

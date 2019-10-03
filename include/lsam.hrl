@@ -46,6 +46,7 @@
 -define(NAME, <<"name">>).              % network interface/device name e.g. "wan1", "lan0"
 -define(TYPE, <<"type">>).              % interface role e.g. "public" or "private"
 -define(DHCP, <<"dhcp">>).              % key of DHCP event
+-define(RELEASED, released).            % interface IP address is released by DHCP
 -define(MODE, <<"configurationMode">>). % interface mode "static" or "dhcp"
 -define(PUBLIC, <<"public">>).
 -define(PRIVATE, <<"private">>).
@@ -63,9 +64,6 @@
 
 -define(PEER, peer).                % name of peer pinger
 -define(PINGER_ROLE, pinger_role).  % role of pinger process - active/standby
--define(RELEASED, released).        % interface IP address is released by DHCP
--define(IF_UP, if_up).              % key of IF-UP network event
--define(RELOAD, reload).            % key of RELOAD event from MCS2
 %% END config keys names
 
 %%--------------------------------------------------------------------
@@ -74,14 +72,6 @@
 -define(PINGER_SPEC, pinger_spec).
 -define(IP_WAIT_INTERVAL, ip_wait_interval).  % timeout between attempts of getting interface IP or gateway IP
 -define(IP_WAIT_PERIOD,  ip_wait_period).     % number of attempts
--define(RELOAD_REQ_ID, reload_req_id).
--define(REQ_ID, req_id).
--define(RESPONSE, resp).
--define(ACK, [$0]).
--define(CONFIG_ERROR, [$1]).
--define(IPTABLES_ERROR, [$2]).
--define(RELOAD_TIMEOUT, 30000). % netconfig reload timeout on a pipe event
-
 
 -define(CONF_PATH, "/mnt/config/current/scm/").
 -ifdef(TEST).
@@ -103,7 +93,6 @@
 -else.
   -define(LSAM_CFG_FILENAME, ?CONF_PATH ++ "lsam.json").
   -define(INTERFACES_CFG_FILENAME, ?CONF_PATH ++ "lsam-interfaces.json").
-  -define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "svcdef.json").
 -endif.
 
 -define(ROUTING_TEMPLATE, "routing.tpl").
@@ -204,26 +193,38 @@
 %% END pinger module definitions
 
 %%--------------------------------------------------------------------
-%% BEGIN plumber module definitions
+%% BEGIN evnt_mgr module definitions
 -define(PIPE_IN_NAME, "/tmp/erl_pipes/lsam\@localhost/lsam-in.pipe").  % named pipe to send network events from the  network hook scripts to LSAM
 -define(PIPE_OUT_NAME, "/tmp/erl_pipes/lsam\@localhost/lsam-out.pipe").
--define(TAG, tag).
--define(REASON, reason).
 -define(PIPE_IN, pipe_in).
 -define(PIPE_OUT, pipe_out).
 -define(FIFO_IN, fifo_in).
 -define(FIFO_OUT, fifo_out).
+-define(RESPONSE_TYPE, response_type).
+-define(REASON, reason).
+-define(NETCONFIG_RELOAD, <<"LSAM.netconfig.reload">>).
+-define(NETCONFIG_STATUS, <<"LSAM.netconfig.status">>).
+-define(SVC_DEF_RELOAD, <<"LSAM.svcdef.reload">>).
+-define(SVC_DEF_STATUS, <<"LSAM.svcdef.status">>).
+-define(REVISION_ID, <<"revision_id">>).
+-define(STATUS, <<"status">>).
+-define(ACK, "ok").
+-define(CONFIG_ERROR, "config_errror").
+-define(IPTABLES_ERROR, "iptables_error").
 %% END plumber module definitions
 
 %%--------------------------------------------------------------------
 %% BEGIN mES module definitions
--define(DNS_TUN_NAME, dns_tun).
+-define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "serviceDefinitions.json").
+-define(DNS_TUN_NAME, dns_tun_name).
 -define(DNS_TUN_REF, dns_ref).
 -define(DNS_TUN_MONITOR, dns_mon).  % name of DNS monitor TUN interface owner
 -define(DNS_TUN_MARK, "3"). % connection tracking mark for DNS TUN interface
--define(DNS_TUN_CONFIGURED, dns_tun_cfg). % it's true if DNS TUN has been configured, like routing and iptables
--define(SVC_DEF, svc_def).
+-define(DNS_TUN_IP, dns_tun_ip).
+-define(SVC_DEF_LIST, <<"svcDefs">>).
+-define(SVC_DEF_REV, <<"rev">>).
 -define(SVC_DEF_ID, <<"id">>).
+-define(SVC_DEF_IP, <<"service_ip">>).
 -define(SVC_as_AOT, <<"tunnel_down_as_AOT">>).
 -define(SVC_OPT_PARAMS, <<"optional_parameters">>).
 -define(RT_RULES_SAVE, "rules.sav").

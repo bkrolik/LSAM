@@ -17,7 +17,7 @@
 -behaviour(gen_server).
 
 -include("lsam.hrl").
--include("log.hrl").
+-include_lib("erlutil/include/log.hrl").
 
 
 %% API
@@ -25,9 +25,11 @@
   start_link/0,
 
   start/0,
-  restart/0,
+  reset/0,
+  reload/0,
 
   get_dns_tun/1,
+  close_dns_tun/1,
 
   get_tun_in/1,
   close_tun_in/1,
@@ -65,10 +67,13 @@ start_link() ->
 
 %%--------------------------------------------------------------------
 start() ->
-  gen_server:cast(?SERVER, {setup_services, placeholder}).
+  gen_server:cast(?SERVER, mES_start).
 
-restart() ->
-  gen_server:cast(?SERVER, reset).
+reload() ->
+  gen_server:cast(?SERVER, mES_start).
+
+reset() ->
+  gen_server:cast(?SERVER, mES_reset).
 
 %%--------------------------------------------------------------------
 -spec get_dns_tun(DnsTunIP :: list()) ->
@@ -80,25 +85,53 @@ get_dns_tun(DnsTunIP) ->
   ?WARNING("wrong DNS TUN interface IP format:: ~p", [DnsTunIP]),
   {error, wrong_ip}.
 
+-spec close_dns_tun(TunRef :: pid()) -> ok.
+close_dns_tun(TunRef) when is_pid(TunRef) ->
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN");
+    Pid ->
+      tuncer:controlling_process(TunRef, Pid),
+      gen_server:cast(?SERVER, {close_dns_tun, TunRef})
+  end;
+close_dns_tun(Data) ->
+  ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
+
 %%--------------------------------------------------------------------
--spec get_tun_in({IfaceName :: [string()], SvcId :: integer()}) ->
+-spec get_tun_in({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_tun_in(Iface_SvcId) ->
   gen_server:call(?SERVER, {get_tun_in, Iface_SvcId}).
 
--spec close_tun_in({TunRef :: pid(), SvcId :: integer()}) -> ok.
+-spec close_tun_in({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
+close_tun_in({TunRef,_,_} = Data) when is_pid(TunRef) ->
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN");
+    Pid ->
+      tuncer:controlling_process(TunRef, Pid),
+      gen_server:cast(?SERVER, {close_tun_in, Data})
+  end;
 close_tun_in(Data) ->
-  gen_server:cast(?SERVER, {close_tun_in, Data}).
+  ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
 
 %%--------------------------------------------------------------------
--spec get_tun_out({IfaceName :: [string()], SvcId :: integer()}) ->
+-spec get_tun_out({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_tun_out(Iface_SvcId) ->
   gen_server:call(?SERVER, {get_tun_out, Iface_SvcId}).
 
--spec close_tun_out({TunRef :: pid(), SvcId :: integer()}) -> ok.
+-spec close_tun_out({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
+close_tun_out({TunRef,_,_} = Data) when is_pid(TunRef) ->
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN");
+    Pid ->
+      tuncer:controlling_process(TunRef, Pid),
+      gen_server:cast(?SERVER, {close_tun_out, Data})
+  end;
 close_tun_out(Data) ->
-  gen_server:cast(?SERVER, {close_tun_out, Data}).
+  ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
 
 %%%===================================================================
 %%% gen_server callbacks
@@ -120,12 +153,16 @@ close_tun_out(Data) ->
   {stop, Reason :: term()} | ignore.
 init([]) ->
   process_flag(trap_exit, true),
-  ?INFO("mES server is started"),
+  ?INFO("mES SERVER IS STARTED"),
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
-%%  gen_server:cast(?SERVER, {setup_services, placeholder}),
-%%  gen_server:cast(?SERVER, mES_config_services),
-%%  gen_server:cast(?SERVER, create_dns_tun),
-  {ok, #{?DNS_TUN_NAME => DnsTunName, ?DNS_TUN_CONFIGURED => false}}.
+  State = #{
+    ?DNS_TUN_NAME => DnsTunName,
+    ?DNS_TUN_REF => undefined,
+    ?DNS_TUN_IP => undefined,
+    ?SVC_DEF_REV => undefined,
+    ?SVC_DEF_LIST => []
+  },
+  {ok, State}.
 
 %%--------------------------------------------------------------------
 %% @private
@@ -143,7 +180,11 @@ init([]) ->
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}.
 
-handle_call({get_dns_tun, _DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_CONFIGURED := true, ?DNS_TUN_REF := DnsTunRef} = State) ->
+handle_call({get_dns_tun, _DnsTunIP}, _From, #{?DNS_TUN_REF := undefined} = State) ->
+  ?NOTICE("get_dns_tun request: DNS TUN interface has not been ready yet"),
+  {reply, busy, State};
+
+handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_REF := DnsTunRef} = State) ->
   ?INFO("handover DNS TUN interface control to:: ~p(~p)", [?DNS_TUN_MONITOR, From]),
   Reply =
     case tuncer:controlling_process(DnsTunRef, Pid) of
@@ -171,82 +212,78 @@ handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_REF := DnsTu
         ?WARNING("can't handover DNS TUN to:: ~p", [From]),
         {error, Error}
     end,
-  {reply, Reply, State#{?DNS_TUN_CONFIGURED => true}};
+  {reply, Reply, State#{?DNS_TUN_IP := DnsTunIP}};
 
-handle_call({get_tun_in, {[_IF], SvcId}}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunName} = State) ->
-  ?INFO("get_tun_in request from:: ~p, SvcId:: ~p}", [From, SvcId]),
-  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcId),
+handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, #{?DNS_TUN_NAME := DnsTunName} = State) ->
+  ?INFO("get_tun_in request from:: ~p, SvcIP:: ~p}", [From, SvcIP]),
+  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunRef =
-    case tuncer:create("in_"++TunIf, [tun, no_pi, {active, false}]) of
+    case tuncer:create("in"++TunIf, [tun, no_pi, {active, false}]) of
       {ok, Ref} ->
-        ?INFO("TUN In interface:: ~p is created", [SvcId]),
+        ?INFO("TUN In interface:: ~p is created", [SvcIP]),
         Ref;
       Error1 ->
-        ?WARNING("can't create TUN In interface:: ~p error:: ~p", [SvcId, Error1]),
+        ?WARNING("can't create TUN In interface:: ~p error:: ~p", [SvcIP, Error1]),
         undefined
     end,
   Reply =
     case tuncer:controlling_process(TunRef, Pid) of
       ok ->
-        TunnelIP = num_to_ip(SvcId),
-%%        IpsetCmd = [
-%%          "ipset -! n d", SvcIdStr, ";"  % create ipset tables that are used in iptables
-%%          "ipset -! n s", SvcIdStr, ";"
-%%        ],
+        TunnelIP = num_to_ip(SvcIP),
         StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
         DynFltr = ["-m set --match-set d", IpSet, " dst", build_filter()],
         IpTabCmd = [
-          "ip link set up dev in_", TunIf, ";"
-          "sysctl -w net.ipv4.conf.in_", TunIf, ".rp_filter=0;"
-          "iptables -t nat -A mES_TUN -o in_", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+          "ip link set up dev in", TunIf, ";"
+          "sysctl -w net.ipv4.conf.in", TunIf, ".rp_filter=0;"
+          "iptables -t nat -A mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
           "iptables -t mangle -A mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
           "iptables -t mangle -A mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
         ],
         RtCmd = [
-          "ip route add default dev in_", TunIf, " table ", RtTbl, ";"
+          "ip route add default dev in", TunIf, " table ", RtTbl, ";"
           "ip rule add from ", TunnelIP, " iif ", DnsTunName, " lookup ", RtTbl, ";"
           "ip rule add fwmark ", Mark, " lookup ", RtTbl, ";"
         ],
         Res = os:cmd([IpTabCmd, RtCmd, "conntrack -F"]),
         ?INFO("get_tun_in request routing result:: ~p", [Res]),
 %%        os:cmd([IpsetCmd, IpTabCmd, RtCmd]),
-        ?INFO("TUN In interface:: ~p is handouted to:: ~p", [SvcId, From]),
+        ?INFO("TUN In interface:: ~p is handouted to:: ~p", [SvcIP, From]),
         {ok, TunRef};
       Error2 ->
-        ?WARNING("can't handout TUN IN interface:: ~p to:: ~p", [SvcId, From]),
+        ?WARNING("can't handout TUN IN interface:: ~p to:: ~p", [SvcIP, From]),
         {error, Error2}
     end,
   {reply, Reply, State};
 
-handle_call({get_tun_out, {[_IF], SvcId}}, {Pid, _Tag} = From, State) ->
-  ?INFO("get_tun_out request from:: ~p, SvcId:: ~p}", [From, SvcId]),
-  TunIf = integer_to_list(SvcId),
+handle_call({get_tun_out, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, State) ->
+  ?INFO("get_tun_out request from:: ~p, SvcIP:: ~p}", [From, SvcIP]),
+  TunIf = integer_to_list(SvcIP),
   TunRef =
-    case tuncer:create("out_"++TunIf, [tun, no_pi, {active, false}]) of
+    case tuncer:create("out"++TunIf, [tun, no_pi, {active, false}]) of
       {ok, Ref} ->
-        ?INFO("TUN Out interface:: ~p is created", [SvcId]),
+        ?INFO("TUN Out interface:: ~p is created", [SvcIP]),
         Ref;
       Error1 ->
-        ?WARNING("can't create TUN Out interface:: ~p error:: ~p", [SvcId, Error1]),
+        ?WARNING("can't create TUN Out interface:: ~p error:: ~p", [SvcIP, Error1]),
         undefined
     end,
   Reply =
     case tuncer:controlling_process(TunRef, Pid) of
       ok ->
-        TunnelIP = num_to_ip(SvcId),
+        TunnelIP = num_to_ip(SvcIP),
         RtCmd = [
-          "ip link set up dev out_", TunIf, ";"
-          "sysctl -w net.ipv4.conf.out_", TunIf, ".rp_filter=0;"
+          "ip link set up dev out", TunIf, ";"
+          "sysctl -w net.ipv4.conf.out", TunIf, ".rp_filter=0;"
           "ip ru del to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
           "ip ru del to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
-          "ip ru add to ", TunnelIP, " iif out_", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
+          "ip ru add to ", TunnelIP, " iif out", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
         ],
         Res = os:cmd(RtCmd),
         ?INFO("get_tun_out request routing result:: ~s", [Res]),
-        ?INFO("TUN Out interface:: ~p is handouted to:: ~p", [SvcId, From]),
+        ?INFO("TUN Out interface:: ~p is handouted to:: ~p", [SvcIP, From]),
         {ok, TunRef};
       Error2 ->
-        ?WARNING("can't handout TUN Out interface:: ~p to:: ~p", [SvcId, From]),
+        ?WARNING("can't handout TUN Out interface:: ~p to:: ~p", [SvcIP, From]),
         {error, Error2}
     end,
   {reply, Reply, State};
@@ -266,78 +303,83 @@ handle_call(Request, From, State) ->
   {noreply, NewState :: state()} |
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}.
-handle_cast(reset, _State) ->
-  ?INFO("mES server is re-started"),
-  DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
-  {noreply, #{?DNS_TUN_NAME => DnsTunName, ?DNS_TUN_CONFIGURED => false}};
 
-handle_cast({setup_services, _BinarySvcDefJsonData}, State) ->
+handle_cast(mES_reset, State) ->
+  ?INFO("mES server is re-loaded"),
+  NewState = State#{
+    ?SVC_DEF_REV => undefined,
+    ?SVC_DEF_LIST => []
+  },
+  {noreply, NewState};
+
+handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("CONFIGURING Service Defenitions"),
-%%  PrivPath = code:priv_dir(?APP),
-%%  os:cmd([
-%%    "ip rule save > ", filename:join([PrivPath, ?RT_RULES_SAVE]), ";"
-%%    "iptables-save > ", filename:join([PrivPath, ?IPTABLES_SAVE]), ";"
-%%  ]),
   {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
-  {ok, SvcDefList, _} = jsone:try_decode(BinarySvcDefJsonData),
-  conf_svc_as_aot(SvcDefList),
-  gen_server:cast(?SERVER, create_dns_tun),
-  {noreply, State#{?SVC_DEF => SvcDefList}};
-
-handle_cast(create_dns_tun, #{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF := SvcDefList} = State) ->
-  DnsTunRef =
-    case tuncer:create(DnsTunName, [tun, no_pi, {active, true}]) of
-      {ok, Ref} ->
-%%        ok = persist(Ref, true),
-        TunRouting = [
-          "ip link set up dev ", DnsTunName, ";"
-          "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
-          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
-          "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
-          "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
-          "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
-        ],
-        Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
-        ?INFO("DNS TUN interface is added ref:: ~p, routing result:: ~s", [Ref, Res]),
-        Ref;
-      Error ->
-        ?WARNING("can't create DNS TUN interface:: ~p error:: ~p", [DnsTunName, Error]),
-        undefined
+  {ok, #{?SVC_DEF_LIST := NewSvcDefList, ?SVC_DEF_REV := NewRevision}, _} = jsone:try_decode(BinarySvcDefJsonData),
+  NewState =
+    case Revision == NewRevision of
+      true -> State;
+      false ->
+        UpdSvcDefList = del_old_svc_def(SvcDefList, NewSvcDefList, DnsTunName),
+        block_svc_as_AOT(UpdSvcDefList),
+        configure_dns_tun(State#{?SVC_DEF_LIST => UpdSvcDefList})
     end,
-  {noreply, State#{?DNS_TUN_REF => DnsTunRef}};
+  evnt_mgr:send_response(?ACK),
+%%  dns_tun_server ! do_start_tun,  % notify DNS monitor that DNS TUN interface and the routing is ready
+  {noreply, NewState#{?SVC_DEF_LIST => NewSvcDefList, ?SVC_DEF_REV => NewRevision}};
 
-handle_cast({close_tun_in, {TunRef, SvcId}}, #{?DNS_TUN_NAME := DnsTunName} = State) ->
-  SvcIdStr = integer_to_list(SvcId),
-  Mark = RtTbl = TunIf = SvcIdStr,
-  TunnelIP = num_to_ip(SvcId),
-  StaticFltr = ["-m set --match-set s", SvcIdStr, " dst", build_filter()],
-  DynFltr = ["-m set --match-set d", SvcIdStr, " dst", build_filter()],
+handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+  ?INFO("CLOSE_DNS_TUN REQUEST"),
+  Cmd = [
+    "iptables -t mangle -D DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+    "ip route del default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
+    "ip rule del fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule del to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule del to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+  ],
+  Res = os:cmd([Cmd, fwd_svc_dns("del", SvcDefList), "conntrack -F"]),
+  ?INFO("DNS TUN interface is closed ref:: ~p, routing result:: ~s", [TunRef, Res]),
+  tuncer:destroy(TunRef),
+  {noreply, State};
+
+handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}}, #{?DNS_TUN_NAME := DnsTunName} = State) ->
+  SvcIPStr = integer_to_list(SvcIP),
+  Mark = RtTbl = TunIf = SvcIPStr,
+  TunnelIP = num_to_ip(SvcIP),
+  StaticFltr = ["-m set --match-set s", SvcIPStr, " dst", build_filter()],
+  DynFltr = ["-m set --match-set d", SvcIPStr, " dst", build_filter()],
   IpTabCmd = [
-    "iptables -t nat -D mES_TUN -o in_", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+    "iptables -t nat -D mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
     "iptables -t mangle -D mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
     "iptables -t mangle -D mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
   ],
   RtCmd = [
     "ip rule del from ", TunnelIP, " iif ", DnsTunName, " lookup ", RtTbl, ";"
     "ip rule del fwmark ", Mark, " lookup ", RtTbl, ";"
-    "ip route del default dev in_", TunIf, " table ", RtTbl, ";"
+    "ip route del default dev in", TunIf, " table ", RtTbl, ";"
   ],
   Res = os:cmd([RtCmd, IpTabCmd, "conntrack -F"]),
   tuncer:destroy(TunRef),
-  ?INFO("close_dns_in request for service id:: ~p, result:: ~s", [SvcId, Res]),
+  ?INFO("close_dns_in request for service id:: ~p, result:: ~s", [SvcIP, Res]),
   {noreply, State};
 
-handle_cast({close_tun_out, {TunRef, SvcId}}, State) ->
-  SvcIdStr = integer_to_list(SvcId),
-  TunnelIP = num_to_ip(SvcId),
-  RtCmd = [
-    "ip ru del to ", TunnelIP, " iif out_", SvcIdStr, " lookup ", ?DNS_TUN_MARK, ";"
-    "ip ru add to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
-    "ip ru add to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
-  ],
+handle_cast({close_tun_out, {TunRef, SvcId, SvcIP}}, #{?SVC_DEF_LIST := SvcDefList} = State) ->
+  SvcIPStr = integer_to_list(SvcIP),
+  TunnelIP = num_to_ip(SvcIP),
+  RtCmd =
+    case is_svc_def(SvcId, SvcDefList) of
+      true -> [
+        "ip ru del to ", TunnelIP, " iif out", SvcIPStr, " lookup ", ?DNS_TUN_MARK, "; "
+        "ip ru add to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+        "ip ru add to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+      ];
+      false -> [
+        "ip ru del to ", TunnelIP, " iif out", SvcIPStr, " lookup ", ?DNS_TUN_MARK, "; "
+      ]
+    end,
   Res = os:cmd(RtCmd),
   tuncer:destroy(TunRef),
-  ?INFO("close_dns_out request for service id:: ~p, result:: ~s", [SvcId, Res]),
+  ?INFO("close_dns_out request for service id:: ~p, result:: ~s", [SvcIP, Res]),
   {noreply, State};
 
 handle_cast(Request, State) ->
@@ -401,40 +443,202 @@ code_change(_OldVsn, State, _Extra) ->
 %%% Internal functions
 %%%===================================================================
 
-conf_svc_as_aot([]) -> ok;
-conf_svc_as_aot([#{?SVC_DEF_ID := SvcId, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := true}} | Tail]) ->
-  SvcIdStr = integer_to_list(SvcId),
-  IpsetCmd = [
-    "ipset -! n d", SvcIdStr, ";"  % create ipset tables that are used in iptables
-    "ipset -! n s", SvcIdStr, ";"
-  ],
-  os:cmd(IpsetCmd),
-  conf_svc_as_aot(Tail);
-conf_svc_as_aot([#{?SVC_DEF_ID := SvcId, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := false}} | Tail]) ->
-  SvcIdStr = integer_to_list(SvcId),
-  StaticFltr = ["-m set --match-set s", SvcIdStr, " dst", build_filter()],
-  DynFltr = ["-m set --match-set d", SvcIdStr, " dst", build_filter()],
-  IpsetCmd = [
-    "ipset -! n d", SvcIdStr, ";"  % create ipset tables that are used in iptables
-    "ipset -! n s", SvcIdStr, ";"
-  ],
-  IpTabCmd =
-    [
-      "iptables -t filter -D mES_TUN -i lan0 -o wan+ ", StaticFltr, " -j REJECT --reject-with icmp-admin-prohibited;",
-      "iptables -t filter -D mES_TUN -i lan0 -o wan+ ", DynFltr, " -j REJECT --reject-with icmp-admin-prohibited;"
-    ],
-  os:cmd([IpsetCmd, IpTabCmd]),
-  conf_svc_as_aot(Tail).
+is_svc_def(_, []) -> false;
+is_svc_def(SvcId, [#{?SVC_DEF_ID := SvcId} | _]) -> true;
+is_svc_def(SvcId, [_| Tail]) -> is_svc_def(SvcId, Tail).
 
 %--------------------------------------------------------------------
-fwd_svc_dns([]) -> [];
-fwd_svc_dns([#{?SVC_DEF_ID := SvcId} | Tail]) ->
-  TunnelIP = num_to_ip(SvcId),
-  [
-    "ip rule add to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
-    "ip rule add to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
-    | fwd_svc_dns(Tail)
-  ].
+del_old_svc_def([], NewSvcDefList,_) -> NewSvcDefList;
+
+del_old_svc_def([OldSvcDef | Tail], NewSvcDefList, DnsTunName) ->
+  case lists:member(OldSvcDef, NewSvcDefList) of
+    true ->
+      del_old_svc_def(Tail, NewSvcDefList -- [OldSvcDef], DnsTunName);
+    false ->
+      del_svc_def_rules(OldSvcDef, DnsTunName),
+      del_old_svc_def(Tail, NewSvcDefList, DnsTunName)
+  end.
+
+%--------------------------------------------------------------------
+del_svc_def_rules(#{?SVC_DEF_IP := SvcIP}, DnsTunName) ->
+  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
+  TunnelIP = num_to_ip(SvcIP),
+  StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
+  DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
+  Text = [
+    "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+    "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+    "ip rule del from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
+    "ip rule del fwmark <MARK> lookup <TBL>; "
+    "ip route del default dev in<TUNIF> table <TBL>; "
+    "iptables -t nat -D mES_TUN -o in<TUNIF> -j SNAT --to-source <TUNNEL_IP>; " % do SNAT to TUN ID for packages forwarded to TUN
+    "iptables -t mangle -D mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
+    "iptables -t mangle -D mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
+    "iptables -t filter -D mES_TUN -i lan0 -o wan+ <STAT_FLTR> -j REJECT --reject-with icmp-admin-prohibited; "
+    "iptables -t filter -D mES_TUN -i lan0 -o wan+ <DYN_FLTR> -j REJECT --reject-with icmp-admin-prohibited; "
+    "conntrack -F 2> /dev/null; "
+  ],
+  Cmd = str_replace(Text, [
+    {"<STAT_FLTR>", StaticFltr},
+    {"<DYN_FLTR>", DynFltr},
+    {"<IPSET>", IpSet},
+    {"<TUNNEL_IP>", TunnelIP},
+    {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
+    {"<DNS_TUN>", DnsTunName},
+    {"<TBL>", RtTbl},
+    {"<MARK>", Mark},
+    {"<TUNIF>", TunIf}
+  ]),
+  ?DEBUG("ROUTING CMD:: ~s", [Cmd]),
+  Res = os:cmd([Cmd]),
+  ?INFO("routing deleting result:: ~s", [Res]).
+
+%--------------------------------------------------------------------
+block_svc_as_AOT([]) -> ok;
+
+block_svc_as_AOT([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := true}} | Tail]) ->
+  SvcIPStr = integer_to_list(SvcIP),
+  IpsetCmd = [
+    "ipset create -exist d", SvcIPStr, " hash:ip;"  % create ipset tables that are used in iptables
+    "ipset create -exist s", SvcIPStr, " hash:ip;"
+  ],
+  os:cmd(IpsetCmd),
+  block_svc_as_AOT(Tail);
+
+block_svc_as_AOT([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := false}} | Tail]) ->
+  SvcIPStr = integer_to_list(SvcIP),
+  StaticFltr = ["-m set --match-set s", SvcIPStr, " dst", build_filter()],
+  DynFltr = ["-m set --match-set d", SvcIPStr, " dst", build_filter()],
+  IpsetCmd = [
+    "ipset create -exist d", SvcIPStr, " hash:ip;"  % create ipset tables that are used in iptables
+    "ipset create -exist s", SvcIPStr, " hash:ip;"
+  ],
+  IpTabCmd = [
+    "iptables -t filter -A mES_TUN -i lan0 -o wan+ ", StaticFltr, " -j REJECT --reject-with icmp-admin-prohibited;",
+    "iptables -t filter -A mES_TUN -i lan0 -o wan+ ", DynFltr, " -j REJECT --reject-with icmp-admin-prohibited;"
+  ],
+  os:cmd([IpsetCmd, IpTabCmd]),
+  block_svc_as_AOT(Tail).
+
+%--------------------------------------------------------------------
+%% mES 1st start
+configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+  DnsTunRef =
+    case catch tuncer:create(DnsTunName, [tun, no_pi, {active, true}]) of
+      {ok, Ref} ->
+        TunRouting = [
+          "ip link set up dev ", DnsTunName, ";"
+          "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
+%%          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+          "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+          "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
+          "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+        ],
+        Res = os:cmd([TunRouting, fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
+        ?INFO("DNS TUN interface is added ref:: ~p, routing result:: ~s", [Ref, Res]),
+        Ref;
+      Error ->
+        ?WARNING("can't create DNS TUN interface:: ~p error:: ~p", [DnsTunName, Error]),
+        undefined
+    end,
+  restore_tunneling(SvcDefList, DnsTunName),
+  State#{?DNS_TUN_REF => DnsTunRef};
+
+%% It is netconfig reload
+configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
+  TunRouting = [
+%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+    "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
+    "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+  ],
+  Res = os:cmd([TunRouting, fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
+  ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
+  restore_tunneling(SvcDefList, DnsTunName),
+  State;
+
+%% It is scvdef reload
+configure_dns_tun(#{?SVC_DEF_LIST := SvcDefList} = State) ->
+  Res = os:cmd([fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
+  ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
+  State.
+
+%%configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
+%%  TunRouting = [
+%%    "ip link set up dev ", DnsTunName, ";"
+%%    "sysctl -w net.ipv4.conf.", DnsTunName, ".rp_filter=0;"
+%%%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+%%    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark ", ?DNS_TUN_MARK, ";"
+%%    "ip route add default dev ", DnsTunName, " table ", ?DNS_TUN_MARK, ";"
+%%    "ip rule add fwmark ", ?DNS_TUN_MARK, " lookup ", ?DNS_TUN_MARK, ";"
+%%    "ip rule add to ", DnsTunIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+%%    "ip rule add to ", DnsTunIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+%%  ],
+%%  Res = os:cmd([TunRouting, fwd_svc_dns(SvcDefList), "conntrack -F"]),
+%%  ?INFO("DNS TUN routing is added; result:: ~s", [Res]),
+%%  State.
+
+%--------------------------------------------------------------------
+fwd_svc_dns(_,[]) -> [];
+fwd_svc_dns(Action, [#{?SVC_DEF_IP := SvcIP} | Tail]) ->
+  TunnelIP = num_to_ip(SvcIP),
+  [fwd_svc_dns_rules(Action, TunnelIP, ?DNS_TUN_MARK) | fwd_svc_dns(Action, Tail)].
+
+fwd_svc_dns_rules(Action, TunnelIP, DnsTunMark) ->
+  Text =
+    "ip rule <ACTION> to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+    "ip rule <ACTION> to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; ",
+  str_replace(Text, [
+    {"<ACTION>", Action},
+    {"<TUNNEL_IP>", TunnelIP},
+    {"<DNS_TUN_MARK>", DnsTunMark}
+  ]).
+
+%--------------------------------------------------------------------
+restore_tunneling([],_) -> ok;
+
+restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
+  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
+  TunnelIP = num_to_ip(SvcIP),
+  case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({in, SvcIP}) of
+    false -> ok;
+    true ->
+      StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
+      DynFltr = ["-m set --match-set d", IpSet, " dst", build_filter()],
+      IpTabCmd = [
+        "iptables -t nat -A mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
+        "iptables -t mangle -A mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
+        "iptables -t mangle -A mES_TUN ", DynFltr, " -j MARK --set-mark ", Mark, ";"
+      ],
+      RtCmd = [
+        "ip route add default dev in", TunIf, " table ", RtTbl, ";"
+        "ip rule add from ", TunnelIP, " iif ", DnsTunName, " lookup ", RtTbl, ";"
+        "ip rule add fwmark ", Mark, " lookup ", RtTbl, ";"
+      ],
+      Res = os:cmd([IpTabCmd, RtCmd, "conntrack -F"]),
+      ?INFO("Restore tun IN:: ~p; result:: ~p", [TunnelIP, Res])
+  end,
+  case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({out, SvcIP}) of
+    false -> ok;
+    true ->
+      RtCmd2 = [
+        "ip ru del to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
+        "ip ru del to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
+        "ip ru add to ", TunnelIP, " iif out", TunIf, " lookup ", ?DNS_TUN_MARK, ";"
+      ],
+      Res2 = os:cmd(RtCmd2),
+      ?INFO("Restore tun OUT:: ~p; result:: ~p", [TunnelIP, Res2])
+  end,
+  restore_tunneling(Tail, DnsTunName).
+%--------------------------------------------------------------------
+str_replace(Text, []) -> Text;
+str_replace(Text, [{Pattern, Value} | Tail]) ->
+  str_replace(string:replace(Text, Pattern, Value, all), Tail);
+str_replace(Text, [IDK | Tail]) ->
+  ?WARNING("I DON'T KNOW what is:: ~p", [IDK]),
+  str_replace(Text, Tail).
 
 %--------------------------------------------------------------------
 num_to_ip(Num) ->

@@ -33,7 +33,7 @@
 
 -behaviour(gen_server).
 
--include("log.hrl").
+-include_lib("erlutil/include/log.hrl").
 -include("lsam.hrl").
 
 %% API
@@ -59,7 +59,6 @@
   ?IP_WAIT_PERIOD := pos_integer(),
   ?IP_WAIT_INTERVAL := timeout(),
   dhcp() := #{interface() := ip_address() | ?RELEASED} | #{},
-  ?RELOAD_REQ_ID := string() | undefined,
   ?CONFIG => map()
 }.
 -type patterns_list() :: [{Pattern :: string(), Value :: [string(),...]},...].
@@ -74,31 +73,25 @@ start_link() ->
   gen_server:start_link({local, ?SERVER}, ?MODULE, [], []).
 
 %%--------------------------------------------------------------------
--spec(reload(Request :: plumber:reload_req()) -> ok).
-reload(#{?TAG := ?DHCP, ?REASON := Reason, ?NAME := IF} = Request)
+-spec reload(Request :: evnt_mgr:reload_req()) -> ok.
+
+%% release or expire event from DHCP client
+reload(#{?REASON := Reason, ?NAME := IF} = Request)
   when Reason == "RELEASE" ; Reason == "EXPIRE" ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
-  gen_server:cast(?SERVER, {netconfig_reset_state, #{?DHCP => #{IF => ?RELEASED}}}),
-  gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT); % !!!CALL is important to avoid processing of reload requests in parallel
+  ?INFO("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
+  mES:reset(),
+  gen_server:cast(?SERVER, {netconfig_reset_config, #{?DHCP => #{IF => ?RELEASED}}});
 
-reload(#{?TAG := ?DHCP, ?NAME := IF, ?GATEWAY := GwIP} = Request) ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
-  gen_server:cast(?SERVER, {netconfig_reset_state, #{?DHCP => #{IF => GwIP}}}),
-  gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT); % !!!CALL is important to avoid processing of reload requests in parallel
+%% new default gateway event from DHCP client
+reload(#{?NAME := IF, ?GATEWAY := GwIP} = Request) ->
+  ?INFO("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
+  mES:reset(),
+  gen_server:cast(?SERVER, {netconfig_reset_config, #{?DHCP => #{IF => GwIP}}});
 
-reload(#{?TAG := ?RELOAD, ?RELOAD_REQ_ID := ReqId} = Request) ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
-  gen_server:cast(?SERVER, {netconfig_reset_state, #{?RELOAD_REQ_ID => ReqId}}),
-  gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT); % !!!CALL is important to avoid processing of reload requests in parallel
-
-reload(#{?TAG := ?IF_UP} = Request) ->
-  ?ALERT("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
-  mES:restart(),
-  gen_server:cast(?SERVER, {netconfig_reset_state, #{}}),
-  gen_server:call(?SERVER, netconfig_set_config, ?RELOAD_TIMEOUT). % !!!CALL is important to avoid processing of reload requests in parallel
+reload(Request) ->
+  ?INFO("LSAM GOT REQUEST TO BE RELOADED:: ~p", [Request]),
+  mES:reset(),
+  gen_server:cast(?SERVER, {netconfig_reset_config, #{}}).
 
 %%%===================================================================
 %%% gen_server callbacks
@@ -117,7 +110,6 @@ init([]) ->
   State = #{
     ?DHCP => #{},
     ?SAFE_MODE => SafeMode,
-    ?RELOAD_REQ_ID => undefined,    % ID of reload request from the plumber server
     ?IP_WAIT_PERIOD => Period,      % number of attempts of getting interface IP addr
     ?IP_WAIT_INTERVAL => Interval   % interval in msec during which interface IP addr is expected
   },
@@ -132,10 +124,6 @@ init([]) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}).
-%% Called by reload/1 to avoid processing of reload requests in parallel
-handle_call(netconfig_set_config, _From, State) ->
-  UpdState = try_set_config(State),
-  {reply, ok, UpdState};
 
 handle_call(Request, From, State) ->
   ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p", [Request, From]),
@@ -149,22 +137,21 @@ handle_call(Request, From, State) ->
 
 %% Called by init/1
 handle_cast(netconfig_set_config, State) ->
-  UpdState = try_set_config(State),
-  {noreply, UpdState};
+  NewState = try_set_config(State),
+  {noreply, NewState};
 
-handle_cast({netconfig_reset_state, Map}, #{?DHCP := DhcpData} = State) ->
+handle_cast({netconfig_reset_config, Map}, #{?DHCP := DhcpData} = State) ->
   Interval = maps:get(?IP_WAIT_INTERVAL, State, 1000),
   Period = maps:get(?IP_WAIT_PERIOD, State, 15),
   SafeMode = maps:get(?SAFE_MODE, State, false),
-  ReqId = maps:get(?RELOAD_REQ_ID, Map, undefined),
   UpdDhcpData = maps:get(?DHCP, Map, #{}),
-  NewState = #{
+  UpdState = #{
     ?DHCP => maps:merge(DhcpData, UpdDhcpData),
-    ?RELOAD_REQ_ID => ReqId,       % ID of reload request from the plumber server
     ?SAFE_MODE => SafeMode,
     ?IP_WAIT_PERIOD => Period,     % number of attempts of getting interface IP addr
     ?IP_WAIT_INTERVAL => Interval  % interval in msec during which interface IP addr is expected
   },
+  NewState = try_set_config(UpdState),
   {noreply, NewState};
 
 handle_cast(Request, State) ->
@@ -198,18 +185,19 @@ code_change(_OldVsn, State, _Extra) ->
 %%% Internal functions
 %%%===================================================================
 -spec(try_set_config(State :: state()) -> state()).
-try_set_config(#{?RELOAD_REQ_ID := ReqId} = State) ->
+try_set_config(State) ->
   try get_config(State) of
-    {ok, CfgState} -> CfgState
+    {ok, CfgState} -> CfgState;
+    {error, _Reason} -> State
   catch
     _:Reason ->
       ?CRITICAL("LSAM WAS NOT ABLE TO SETUP THE CONFIG:: ~p", [Reason]),
-      plumber:reply(#{?RESPONSE => ?CONFIG_ERROR, ?RELOAD_REQ_ID => ReqId}),
+      evnt_mgr:send_response(?CONFIG_ERROR),
       State
   end.
 
 -spec(get_config(State :: state()) -> {ok, state()} | {error, term()}).
-get_config(#{?RELOAD_REQ_ID := ReqId} = State) ->
+get_config(State) ->
   ?DEBUG("netconfig state:: ~p", [State]),
   {ok, StateCfg} = lsam_config(State),
   ?DEBUG("LSAM config:: ~p", [StateCfg]),
@@ -222,10 +210,10 @@ get_config(#{?RELOAD_REQ_ID := ReqId} = State) ->
       ok -> ok;
       Reason ->
         ?CRITICAL("LSAM CANNOT CONFIGURE IPTABLES:: ~p", [Reason]),
-        plumber:reply(#{?RESPONSE => ?IPTABLES_ERROR, ?RELOAD_REQ_ID => ReqId}),
+        evnt_mgr:send_response(?IPTABLES_ERROR),
         {error, Reason}
     end,
-  plumber:reply(#{?RESPONSE => ?ACK, ?RELOAD_REQ_ID => ReqId}),
+  evnt_mgr:send_response(?ACK),
   mES:start(),
   start_pingers(UpdStateNet),
   {ok, UpdStateNet}.

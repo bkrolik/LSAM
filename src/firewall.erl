@@ -33,7 +33,7 @@
 -module(firewall).
 
 -include("lsam.hrl").
--include("log.hrl").
+-include_lib("erlutil/include/log.hrl").
 
 %% API
 -export([build_firewall_rules/1, test/0]).
