@@ -194,8 +194,8 @@
 
 %%--------------------------------------------------------------------
 %% BEGIN evnt_mgr module definitions
--define(PIPE_IN_NAME, "/tmp/erl_pipes/lsam\@localhost/lsam-in.pipe").  % named pipe to send network events from the  network hook scripts to LSAM
--define(PIPE_OUT_NAME, "/tmp/erl_pipes/lsam\@localhost/lsam-out.pipe").
+-define(PIPE_IN_NAME, "/tmp/erl_pipes/lsam-in.pipe").  % named pipe to send network events from the  network hook scripts to LSAM
+-define(PIPE_OUT_NAME, "/tmp/erl_pipes/lsam-out.pipe").
 -define(PIPE_IN, pipe_in).
 -define(PIPE_OUT, pipe_out).
 -define(FIFO_IN, fifo_in).
