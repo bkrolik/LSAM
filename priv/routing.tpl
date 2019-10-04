@@ -1,6 +1,6 @@
 ###############################################################################
 ###
-### @copyright nexVortex, Inc. 2018
+### @copyright nexVortex, Inc. 2019
 ###
 ###  The copyright notice above does not evidence any
 ###  actual or intended publication of such source code.
@@ -10,7 +10,7 @@
 ###
 ### @doc Network rules and routes template file related to IF1 interface
 ### The following patterns are used for LAN, WAN1 and WAN2 appropriately:
-###  IF0 IP0 SUBNET0 NETMASK0                  : lan0
+###  IF0 IP0 SUBNET0 NETMASK0              : lan0
 ###  IF1 IP1 SUBNET1 NETMASK1 GW1 WEIGHT1  : wan1
 ###  IF2 IP2 SUBNET2 NETMASK2 GW2 WEIGHT2  : wan2
 ###
@@ -23,6 +23,7 @@
 ### 29-Aug-2018  Initial version
 ### 29-Sep-2018  Removed rules for default routing. Now the pinger process applies them
 ### 11-Apr-2018  Uncommented default routing rules to set them up if the pinger has not went up
+### 04-Oct-2019  Removed magic_box IN rule as deprecated
 ###
 ###############################################################################
 
@@ -49,4 +50,3 @@ ip route add table 2 SUBNET1/NETMASK1 dev IF1 src IP1
 ip route add table 2 SUBNET2/NETMASK2 dev IF2 src IP2
 ip rule add from SUBNET2/NETMASK2 table 2
 ip rule add fwmark 2 table 2
-ip rule add fwmark 5 table 105
