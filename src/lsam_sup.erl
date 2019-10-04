@@ -76,9 +76,9 @@ restart() ->
   supervisor:terminate_child(?SERVER, netconfig),
   supervisor:terminate_child(?SERVER, pinger_sup),
   supervisor:restart_child(?SERVER, pinger_sup),
+  supervisor:restart_child(?SERVER, evnt_mgr),
   supervisor:restart_child(?SERVER, mES),
-  supervisor:restart_child(?SERVER, netconfig),
-  supervisor:restart_child(?SERVER, evnt_mgr).
+  supervisor:restart_child(?SERVER, netconfig).
 
 %%====================================================================
 %% Supervisor callbacks
@@ -120,6 +120,14 @@ init([]) ->
       modules => [pinger_sup]
     },
     #{
+      id => evnt_mgr,
+      start => {evnt_mgr, start_link, []},
+      restart => Restart,
+      shutdown => Shutdown,
+      type => worker,
+      modules => [evnt_mgr]
+    },
+    #{
       id => mES,
       start => {mES, start_link, []},
       restart => Restart,
@@ -134,14 +142,6 @@ init([]) ->
       shutdown => Shutdown,
       type => worker,
       modules => [netconfig]
-    },
-    #{
-      id => evnt_mgr,
-      start => {evnt_mgr, start_link, []},
-      restart => Restart,
-      shutdown => Shutdown,
-      type => worker,
-      modules => [evnt_mgr]
     }
   ],
 
