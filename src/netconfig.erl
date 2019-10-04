@@ -102,7 +102,7 @@ reload(Request) ->
   {stop, Reason :: term()} | ignore).
 init([]) ->
   process_flag(trap_exit, true),
-  ?INFO("netconfig is started"),
+  ?INFO("NETCONFIG IS STARTED"),
   Interval = application:get_env(?APP, ?IP_WAIT_INTERVAL, 1000),
   Period = application:get_env(?APP, ?IP_WAIT_PERIOD, 15),
   SafeMode = application:get_env(?APP, ?SAFE_MODE, false),
@@ -137,6 +137,7 @@ handle_call(Request, From, State) ->
 
 %% Called by init/1
 handle_cast(netconfig_set_config, State) ->
+  evnt_mgr:netconfig_started(),
   NewState = try_set_config(State),
   {noreply, NewState};
 

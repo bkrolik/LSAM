@@ -194,6 +194,7 @@
 
 %%--------------------------------------------------------------------
 %% BEGIN evnt_mgr module definitions
+-define(REVISION_FILE, "/mnt/config/current/scm/revision.txt").
 -define(PIPE_IN_NAME, "/tmp/erl_pipes/lsam-in.pipe").  % named pipe to send network events from the  network hook scripts to LSAM
 -define(PIPE_OUT_NAME, "/tmp/erl_pipes/lsam-out.pipe").
 -define(PIPE_IN, pipe_in).

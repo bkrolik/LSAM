@@ -34,7 +34,8 @@
 %% API
 -export([
   start_link/0,
-  send_response/1
+  send_response/1,
+  netconfig_started/0
 ]).
 
 %% gen_statem callbacks
@@ -53,11 +54,11 @@
 -define(HANDLE_COMMON,
   ?FUNCTION_NAME(T, C, D) -> handle_common(T, C, ?FUNCTION_NAME, D)).
 
--type reload_req() :: #{
-      ?REASON => string(),
-      name() => interface(),
-      gateway() => ip_address()
-}.
+%%-type reload_req() :: #{
+%%      ?REASON => string(),
+%%      name() => interface(),
+%%      gateway() => ip_address()
+%%}.
 
 
 %%%===================================================================
@@ -67,6 +68,10 @@
   Response :: string() | undefined.
 send_response(Response) ->
   gen_server:cast(?SERVER, {evnt_mgr_response, Response}).
+
+%%--------------------------------------------------------------------
+netconfig_started() ->
+  gen_server:cast(?SERVER, netconfig_started).
 
 %%--------------------------------------------------------------------
 %% @doc
@@ -99,7 +104,7 @@ start_link() ->
 %%--------------------------------------------------------------------
 init([]) ->
   process_flag(trap_exit, true),
-  ?INFO("evnt_mgr is started"),
+  ?INFO("EVNT_MGR IS STARTED"),
   PipeOutName = application:get_env(?APP, pipe_out_name, ?PIPE_OUT_NAME),
   PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
   FifoOut = open_pipe(PipeOutName, undefined),
@@ -210,6 +215,11 @@ ready(info, {received, ?SVC_DEF_RELOAD, _Priority, JsonBinData} = Event, State) 
 ?HANDLE_COMMON.
 
 %%-------------------------------
+busy(cast, netconfig_started, #{?REVISION_ID := undefined} = State) ->
+  ?DEBUG("scm_event, State:: ~p", [State]),
+  {ok, RevisionId} = file:read_file(?REVISION_FILE),
+  {next_state, busy, State#{?REVISION_ID := RevisionId, ?RESPONSE_TYPE := ?NETCONFIG_STATUS}};
+
 busy(info, Event, State) ->
   ?DEBUG("Posponed event:: ~p; State:: ~p", [Event, State]),
   {keep_state_and_data, postpone};
@@ -227,17 +237,17 @@ handle_common(cast, {evnt_mgr_response,_} = Res, StateName, #{?REVISION_ID := un
   {next_state, ready, State};
 
 handle_common(cast, {evnt_mgr_response, Res}, StateName,
-    #{?REVISION_ID := ReqId, ?RESPONSE_TYPE := pipe, ?FIFO_OUT :=FifoOut} = State) ->
-  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, ReqId]),
-  reply(FifoOut, Res, ReqId),
+    #{?RESPONSE_TYPE := pipe, ?REVISION_ID := Rev, ?FIFO_OUT :=FifoOut} = State) ->
+  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Res, StateName, Rev]),
+  reply(FifoOut, Res, Rev),
   {next_state, ready, State#{?REVISION_ID := undefined, ?RESPONSE_TYPE := undefined}};
 
 handle_common(cast, {evnt_mgr_response, Result}, StateName,
-    #{?REVISION_ID := ReqId, ?RESPONSE_TYPE := ResType} = State) ->
-  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Result, StateName, ReqId]),
+    #{?REVISION_ID := Rev, ?RESPONSE_TYPE := ResType} = State) ->
+  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Result, StateName, Rev]),
   ahpp_producer:send(
     ResType,
-    jsone:encode([{?STATUS, list_to_binary(Result)}, {?REVISION_ID, ReqId}])),
+    jsone:encode([{?STATUS, list_to_binary(Result)}, {?REVISION_ID, Rev}])),
   {next_state, ready, State#{?REVISION_ID := undefined, ?RESPONSE_TYPE := undefined}};
 
 handle_common(EventType, Event, StateName, _State) ->
