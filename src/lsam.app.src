@@ -15,6 +15,15 @@
       zeromq_api
     ]},
     {mod, {lsam_app, []}},
-    {env,[]},
+    {env,[
+      {safe_mode, false},         % neither routing nor iptables are applied if it is 'true'
+      {ip_wait_period, 6},        % number of attempts
+      {ip_wait_interval, 500},   % interval in ms between attempts to get interface IP or gateway IP
+      {ping_wait_interval, 500},  % interval in ms in which gen_icmp waits for ping echo/reply
+      {standby_ping_interval, 600000}, % interval in ms between ping attempts for standby pinger process
+      {pipe_in_name, "/tmp/erl_pipes/lsam-in.pipe"},  % named pipe to send network events from the  network hook scripts to LSAM
+      {pipe_out_name, "/tmp/erl_pipes/lsam-out.pipe"},  % named pipe to send network events from the  network hook scripts to LSAM
+      {dns_tun_name, "dns_tun"}
+    ]},
     {licenses, []}
   ]}.
