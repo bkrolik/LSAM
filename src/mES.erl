@@ -155,6 +155,11 @@ init([]) ->
   process_flag(trap_exit, true),
   ?INFO("mES SERVER IS STARTED"),
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
+  spawn(
+    fun() ->
+      os:cmd("sysctl -w net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.all.forwarding=1")
+    end
+  ),
   State = #{
     ?DNS_TUN_NAME => DnsTunName,
     ?DNS_TUN_REF => undefined,
@@ -233,7 +238,7 @@ handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, #{?DNS_TUN
         StaticFltr = ["-m set --match-set s", IpSet, " dst", build_filter()],
         DynFltr = ["-m set --match-set d", IpSet, " dst", build_filter()],
         IpTabCmd = [
-          "ip link set up dev in", TunIf, ";"
+          "ip link set up txqueuelen 10000 dev in", TunIf, ";"
           "sysctl -w net.ipv4.conf.in", TunIf, ".rp_filter=0;"
           "iptables -t nat -A mES_TUN -o in", TunIf, " -j SNAT --to-source ", TunnelIP, ";" % do SNAT to TUN ID for packages forwarded to TUN
           "iptables -t mangle -A mES_TUN ", StaticFltr, " -j MARK --set-mark ", Mark, ";"
@@ -272,7 +277,7 @@ handle_call({get_tun_out, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, State) ->
       ok ->
         TunnelIP = num_to_ip(SvcIP),
         RtCmd = [
-          "ip link set up dev out", TunIf, ";"
+          "ip link set up txqueuelen 10000 dev out", TunIf, ";"
           "sysctl -w net.ipv4.conf.out", TunIf, ".rp_filter=0;"
           "ip ru del to ", TunnelIP, " iif wan2 lookup ", ?DNS_TUN_MARK, ";"
           "ip ru del to ", TunnelIP, " iif wan1 lookup ", ?DNS_TUN_MARK, ";"
