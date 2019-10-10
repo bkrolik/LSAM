@@ -459,7 +459,8 @@ mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName}) ->
 %% Do not delete default route if the pinger has no peer
 mark_link_down(#{?PEER := undefined}) -> ok;
 
-mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?GATEWAY := GwIP}) ->
+mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName}) ->
+%%, ?GATEWAY := GwIP}) ->
   gen_statem:cast(Peer, ?PEER_DOWN),
   file:write_file(FileName, "0").
 %%  route_down(GwIP).
