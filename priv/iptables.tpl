@@ -129,6 +129,8 @@ COMMIT
 PRE_MANGLE_cust.pattern
 -A PRE_MANGLE_cust -j CONNMARK --save-mark
 
+-A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF1_up" -j MARK --set-mark MARK1
+-A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF2_up" -j MARK --set-mark MARK2
 -A OUT_MANGLE_nV -o IF1 -p icmp -j MARK --set-mark 1
 -A OUT_MANGLE_nV -o IF2 -p icmp -j MARK --set-mark 2
 COMMIT
