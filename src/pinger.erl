@@ -441,13 +441,17 @@ ping(Socket, Ip, Timeout) ->
 
 %%--------------------------------------------------------------------
 
-mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
-  route_up(IF, GwIP, Weight),
+mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName}) ->
+%%  , ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+%%  route_up(IF, GwIP, Weight),
+  os:cmd(?CONNTRACK_FLUSH),
   file:write_file(FileName, "1");
 
-mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName}) ->
+%%, ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
   gen_statem:cast(Peer, ?PEER_UP),
-  route_up(IF, GwIP, Weight),
+%%  route_up(IF, GwIP, Weight),
+  os:cmd(?CONNTRACK_FLUSH),
   file:write_file(FileName, "1").
 
 %%--------------------------------------------------------------------
@@ -457,20 +461,20 @@ mark_link_down(#{?PEER := undefined}) -> ok;
 
 mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?GATEWAY := GwIP}) ->
   gen_statem:cast(Peer, ?PEER_DOWN),
-  file:write_file(FileName, "0"),
-  route_down(GwIP).
+  file:write_file(FileName, "0").
+%%  route_down(GwIP).
 
 %%--------------------------------------------------------------------
 
-route_up(_, undefined, _) -> ok;
-route_up(IF, GwIP, Weight) ->
-%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF++" metric "++Weight).
-  os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, ";",  ?CONNTRACK_FLUSH]).
-%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF).
-
-route_down(undefined) -> ok;
-route_down(GwIP) ->
-  os:cmd(["ip route del default via ", GwIP]).
-%%  os:cmd("ip route del default via "++GwIP++";" ++ ?CONNTRACK_FLUSH).
+%%route_up(_, undefined, _) -> ok;
+%%route_up(IF, GwIP, Weight) ->
+%%%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF++" metric "++Weight).
+%%  os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, ";",  ?CONNTRACK_FLUSH]).
+%%%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF).
+%%
+%%route_down(undefined) -> ok;
+%%route_down(GwIP) ->
+%%  os:cmd(["ip route del default via ", GwIP]).
+%%%%  os:cmd("ip route del default via "++GwIP++";" ++ ?CONNTRACK_FLUSH).
 
 %%--------------------------------------------------------------------
