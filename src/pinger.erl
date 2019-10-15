@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018
+%%% @copyright nexVortex, Inc. 2019
 %%%
 %%%  The copyright notice above does not evidence any
 %%%  actual or intended publication of such source code.
@@ -26,6 +26,8 @@
 %%% 30-Oct-2018  GO UP and GO DOWN ping thresholds are now configurable
 %%% 13-Jan-2019  Fix-on-fix of the issue from 12-Oct-2018
 %%% 11-Mar-2019  Changes associated with getting rid of obsolete LSM config.
+%%% 10-Oct-2019  Removed deleting default routing in case of switchover
+%%% 15-Oct-2019  Added SCM2 notification via ZeroMQ about switchover events
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -118,6 +120,7 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
   File = [?IPTAB_TRIGGER_PREFIX, Interface, ?IPTAB_TRIGGER_SUFIX],
   PeerName = proc_name:pv(?MODULE, Peer),
   {ok, IfIP} = inet:parse_address(IP),
+  ahpp_consumer:subscribe(self(), [?INTERFACES_ACTIVE_REQ]),
   {StateName, Socket, TRef} =
     case gen_icmp:open([], [{ip, IfIP}]) of
       {ok, S} when Role == standby ->
@@ -329,17 +332,43 @@ handle_common(cast, ?PEER_UP, StateName,
 %% Suppress unappropriated link state events.
 %%  e.g. ACTIVE link being in DOWN state or STANDBY link being in STANDBY state
 %%  does not care if its peer link goes UP
-handle_common(cast, ?PEER_UP, _StateName, #{?NAME := _Interface} = _LoopData) ->
-  ?DEBUG("No-action event:PEER_UP for pinger:: ~p in state:'~p'", [_Interface, _StateName]),
+handle_common(cast, ?PEER_UP, StateName, #{?NAME :=Interface} = _LoopData) ->
+  ?DEBUG("No-action event:PEER_UP for pinger:: ~p in state:'~p'", [Interface, StateName]),
   keep_state_and_data;
 
-handle_common(cast, ?PEER_DOWN, _StateName, #{?NAME := _Interface} = _LoopData) ->
-  ?DEBUG("No-action event:PEER_DOWN for pinger:: ~p in state:'~p'", [_Interface, _StateName]),
+handle_common(cast, ?PEER_DOWN, StateName, #{?NAME := Interface} = _LoopData) ->
+  ?DEBUG("No-action event:PEER_DOWN for pinger:: ~p in state:'~p'", [Interface, StateName]),
   keep_state_and_data;
 
 handle_common(info, {icmp, Pid, IP,_,_}, StateName, #{?NAME := Interface} = _LoopData) ->
   ?DEBUG("Unexpected ICMP event for pinger:: ~p in state:'~p' from:: ~p IP:: ~p",
     [Interface, StateName, Pid, IP]),
+  keep_state_and_data;
+
+handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, up,
+    #{?PINGER_ROLE => active, ?NAME := IF} = _LoopData) ->
+  ?INFO("SCM2 request:: ~p in state:: up", [Event]),
+  ahpp_producer:send(
+    ?INTERFACES_ACTIVE_RESP,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"failover">>, true}])
+  ),
+  keep_state_and_data;
+
+handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, up,
+    #{?NAME := IF} = _LoopData) ->
+  ?INFO("SCM2 request:: ~p in state:: up", [Event]),
+  ahpp_producer:send(
+    ?INTERFACES_ACTIVE_RESP,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"failover">>, false}])
+  ),
+  keep_state_and_data;
+
+handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, StateName, _LoopData) ->
+  ?INFO("SCM2 request:: ~p in state:: ~p", [Event, StateName]),
+  ahpp_producer:send(
+    ?INTERFACES_ACTIVE_RESP,
+    jsone:encode([{<<"name">>, null}, {<<"failover">>, false}])
+  ),
   keep_state_and_data;
 
 handle_common(EventType, Event, StateName, #{?NAME := Interface} = _LoopData) ->
@@ -387,12 +416,14 @@ handle_common(EventType, Event, StateName, #{?NAME := Interface} = _LoopData) ->
 %%--------------------------------------------------------------------
 terminate(_Reason, _StateName, #{?NAME := Name, ?TREF := undefined, ?SOCKET := undefined} = _LoopData) ->
   ?INFO("Pinger:: ~p is stoped. LSAM will be restarted.", [Name]),
+  ahpp_consumer:unsubscribe(self()),
 %%  lsam_sup:restart(),
   ok;
 
 terminate(Reason, StateName, #{?NAME := Name, ?TREF := TRef, ?SOCKET := undefined} = _LoopData) ->
   ?INFO("Pinger:: ~p is terminated in state:: ~p with reason:: ~p", [Name, StateName, Reason]),
   timer:cancel(TRef),
+  ahpp_consumer:unsubscribe(self()),
 %%  mark_link_down(LoopData),
   ok;
 
@@ -400,6 +431,7 @@ terminate(Reason, StateName, #{?NAME := Name, ?TREF := TRef, ?SOCKET := Socket} 
   ?INFO("Pinger:: ~p is terminated in state:: ~p with reason:: ~p", [Name, StateName, Reason]),
   timer:cancel(TRef),
   gen_icmp:close(Socket),
+  ahpp_consumer:unsubscribe(self()),
 %%  mark_link_down(LoopData),
   ok.
 
@@ -441,28 +473,52 @@ ping(Socket, Ip, Timeout) ->
 
 %%--------------------------------------------------------------------
 
-mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName}) ->
-%%  , ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
+%%  , ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
 %%  route_up(IF, GwIP, Weight),
+  file:write_file(FileName, "1"),
   os:cmd(?CONNTRACK_FLUSH),
-  file:write_file(FileName, "1");
-
-mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName}) ->
-%%, ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+  ahpp_producer:send(
+    <<"net.interface.status">>,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"up">>}])
+  );
+mark_link_up(#{?PINGER_ROLE => active} = LoopData) ->
+  mark_link_up(LoopData, true);
+mark_link_up(LoopData) ->
+  mark_link_up(LoopData, false).
+  
+mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF}, Failover) ->
+%%, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
   gen_statem:cast(Peer, ?PEER_UP),
 %%  route_up(IF, GwIP, Weight),
+  file:write_file(FileName, "1"),
   os:cmd(?CONNTRACK_FLUSH),
-  file:write_file(FileName, "1").
+  ahpp_producer:send(
+    <<"net.switchover">>,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"failover">>, Failover}])
+  ),
+  ahpp_producer:send(
+    <<"net.interface.status">>,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"up">>}])
+  ).
 
 %%--------------------------------------------------------------------
 
 %% Do not delete default route if the pinger has no peer
-mark_link_down(#{?PEER := undefined}) -> ok;
+mark_link_down(#{?PEER := undefined, ?NAME := IF}) ->
+  ahpp_producer:send(
+    <<"net.interface.status">>,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"down">>}])
+  );
 
-mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName}) ->
+mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
 %%, ?GATEWAY := GwIP}) ->
   gen_statem:cast(Peer, ?PEER_DOWN),
-  file:write_file(FileName, "0").
+  file:write_file(FileName, "0"),
+  ahpp_producer:send(
+    <<"net.interface.status">>,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"down">>}])
+  ).
 %%  route_down(GwIP).
 
 %%--------------------------------------------------------------------

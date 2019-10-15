@@ -190,6 +190,9 @@
 
 -define(SBY_PING_INTERVAL, standby_ping_interval).  % reference to app env var (see sys.config)
 -define(ECHO_WAIT_INTERVAL, ping_wait_interval).    % reference to app env var (see sys.config)
+
+-define(INTERFACES_ACTIVE_REQ, <<"LSAM.interface.active.request">>).
+-define(INTERFACES_ACTIVE_RESP, <<"LSAM.interface.active.response">>).
 %% END pinger module definitions
 
 %%--------------------------------------------------------------------
