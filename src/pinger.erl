@@ -346,7 +346,7 @@ handle_common(info, {icmp, Pid, IP,_,_}, StateName, #{?NAME := Interface} = _Loo
   keep_state_and_data;
 
 handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, up,
-    #{?PINGER_ROLE => active, ?NAME := IF} = _LoopData) ->
+    #{?PINGER_ROLE := active, ?NAME := IF} = _LoopData) ->
   ?INFO("SCM2 request:: ~p in state:: up", [Event]),
   ahpp_producer:send(
     ?INTERFACES_ACTIVE_RESP,
@@ -482,7 +482,7 @@ mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
     <<"net.interface.status">>,
     jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"up">>}])
   );
-mark_link_up(#{?PINGER_ROLE => active} = LoopData) ->
+mark_link_up(#{?PINGER_ROLE := active} = LoopData) ->
   mark_link_up(LoopData, true);
 mark_link_up(LoopData) ->
   mark_link_up(LoopData, false).
