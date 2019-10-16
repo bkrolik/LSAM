@@ -91,7 +91,7 @@
 %% @end
 %%--------------------------------------------------------------------
 start_link(#{?NAME := Name} = Options) ->
-  gen_statem:start_link({local, proc_name:pv(?MODULE, Name)}, ?MODULE, [Options], []).
+  gen_statem:start_link({local, proc_name:pv(?MODULE, list_to_binary(Name))}, ?MODULE, [Options], []).
 
 %%%===================================================================
 %%% gen_statem callbacks
@@ -118,7 +118,7 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
   ?INFO("Pinger:: ~p is started with options:: ~p", [Interface, Options]),
   SbyIntvl = application:get_env(?APP, ?SBY_PING_INTERVAL, 600*1000),
   File = [?IPTAB_TRIGGER_PREFIX, Interface, ?IPTAB_TRIGGER_SUFIX],
-  PeerName = proc_name:pv(?MODULE, Peer),
+  PeerName = proc_name:pv(?MODULE, list_to_binary(Peer)),
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACES_ACTIVE_REQ]),
   {StateName, Socket, TRef} =
@@ -126,7 +126,7 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
       {ok, S} when Role == standby ->
         ?INFO("Standby pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, S, IP, SbyIntvl]),
         {ok, T} = timer:send_interval(SbyIntvl, do_ping),
-        mark_link_down(#{?PEER => PeerName, ?COND_TRIGGER => File, ?GATEWAY => GwIP}),
+%%        mark_link_down(#{?PEER => PeerName, ?COND_TRIGGER => File, ?GATEWAY => GwIP}),
         {standby, S, T};
       {ok, S} ->
         ?INFO("Pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, S, IP, Interval]),
@@ -223,6 +223,11 @@ unknown(cast, pong, #{?NAME := Name} = LoopData) ->
 %%--------------------------------------------------------------------
 
 %%% STANDBY initial state for standby link (weight of this link is greater then peer's one)
+
+standby(enter, _, LoopData) ->
+  ?INFO("Enter into Standby state; do mark_link_down"),
+  mark_link_down(LoopData),
+  {next_state, standby, LoopData};
 
 standby(cast, ?PEER_DOWN, #{?NAME := _Name, ?INTERVAL := Interval, ?TREF := TRef} = LoopData) ->
   ?INFO("Standby pinger:: ~p got PEER_DOWN", [_Name]),
@@ -324,7 +329,7 @@ handle_common(cast, ?PEER_UP, StateName,
     #{?PINGER_ROLE := standby, ?TREF := TRef, ?NAME := _Name, ?SBY_PING_INTERVAL := SbyIntvl} = LoopData)
   when StateName =/= standby andalso StateName =/= unknown ->
   ?INFO("Standby pinger:: ~p being in state:: ~p got PEER_UP and goes STANDBY state", [_Name, StateName]),
-  mark_link_down(LoopData),
+%%  mark_link_down(LoopData),
   timer:cancel(TRef),  % cancel default interval timer
   {ok, NewTRef} = timer:send_interval(SbyIntvl, do_ping),
   {next_state, standby, LoopData#{?TREF := NewTRef}};
