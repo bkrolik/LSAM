@@ -26,6 +26,7 @@
 %%% 02-Mar-2019  Implemented reload mechanism. Enhanced error handling and data validation.
 %%% 11-Mar-2019  Removed data structures that were associated with obsolete LSM config.
 %%% 18-Jul-2019  Fixed an issue when an interface has no IPs
+%%% 15-Oct-2019  Fixed an issue of failure to get an interface address when it was switched from DHCP to static addressing
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -58,7 +59,7 @@
   ?SAFE_MODE := true | false,
   ?IP_WAIT_PERIOD := pos_integer(),
   ?IP_WAIT_INTERVAL := timeout(),
-  dhcp() := #{interface() := ip_address() | ?RELEASED} | #{},
+  dhcp() := #{interface() := inet:ipv4_address() | ?RELEASED} | #{},
   ?CONFIG => map()
 }.
 -type patterns_list() :: [{Pattern :: string(), Value :: [string(),...]},...].
@@ -475,7 +476,7 @@ get_IfIP_GwIP([], Acc, #{?CONFIG := Cfg} = State) ->
 
 get_IfIP_GwIP([#{?TYPE := ?PUBLIC, ?MODE := ?STATIC, ?NAME := IF, ?GATEWAY := GwIP} = Hd | Tail], Acc, State)
   when is_binary(GwIP) ->  % static interface
-  IfIPs = get_IfIP(IF, State),
+  IfIPs = get_IfIP(IF, State#{?DHCP => #{IF => undefined}}),
   Ifaces = [maps:merge(Hd#{?GATEWAY => binary_to_list(GwIP)}, IfIPs) | Acc],
   get_IfIP_GwIP(Tail, Ifaces, State);
 
@@ -492,15 +493,15 @@ get_IfIP_GwIP([#{?TYPE := ?PRIVATE, ?NAME := IF} = Hd | Tail], Acc, State) ->  %
 %%--------------------------------------------------------------------
 %% Get a list of IPs of the interface, netmask and CIDR in IP_WAIT_PERIOD number of attempts and IP_WAIT_TIMEOUT between the attempts
 %%-spec get_IfIP(IF :: interface(), State :: state()) ->
-%%  #{?IFADDR1 => ip_address(), ?IFADDR2 => [ip_address()], ?NETMASK => {inet:ip_address(), pos_integer()}}.
+%%  #{?IFADDR1 => inet:ipv4_address(), ?IFADDR2 => [inet:ipv4_address()], ?NETMASK => {inet:ipv4_address(), pos_integer()}}.
 get_IfIP(IF, #{?DHCP := GwIP_from_DHCP} = State) ->
-  get_IfIP(IF, 1, {?DHCP, maps:get(IF, GwIP_from_DHCP, undefined)}, State). % if LSAM was restarted by DHCP and new gateway IP is stored in ETS (see lsam_sup:restart/1)
+  get_IfIP(IF, 1, {?DHCP, maps:get(IF, GwIP_from_DHCP, undefined)}, State).
 
--spec get_IfIP(IF, N, Result, State) -> ip_address() | undefined when
+-spec get_IfIP(IF, N, Result, State) -> inet:ipv4_address() | undefined when
   IF :: interface(),
   N :: pos_integer(),
-  Result :: {dhcp(), ?RELEASED | undefined | ip_address()} |
-            {ok,[{addr, ip_address()}]} |
+  Result :: {dhcp(), ?RELEASED | undefined | inet:ipv4_address()} |
+            {ok,[{addr, inet:ipv4_address()}]} |
             {ok,[]} |
             false,
   State :: state().
@@ -535,15 +536,15 @@ get_IfIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
 
 %%--------------------------------------------------------------------
 %% Get gateway IP in IP_WAIT_PERIOD number of attempts and in IP_WAIT_TIMEOUT between the attempts
-%%-spec get_GwIP(IF :: interface(), State :: state()) -> #{?GATEWAY => ip_address() | undefined}.
+%%-spec get_GwIP(IF :: interface(), State :: state()) -> #{?GATEWAY => inet:ipv4_address() | undefined}.
 get_GwIP(IF, #{?DHCP := GwIP_from_DHCP} = State) ->
   get_GwIP(IF, 1, {?DHCP, maps:get(IF, GwIP_from_DHCP, undefined)}, State).  % if LSAM was restarted by DHCP event and new gateway IP is stored in ETS (see lsam_sup:restart/1)
 
--spec get_GwIP(IF, N, Result, State) -> ip_address() | undefined when
+-spec get_GwIP(IF, N, Result, State) -> inet:ipv4_address() | undefined when
   IF :: interface(),
   N :: pos_integer(),
-  Result :: {dhcp(), ?RELEASED | undefined | ip_address()} |
-            {ok,[{addr, ip_address()}]} |
+  Result :: {dhcp(), ?RELEASED | undefined | inet:ipv4_address()} |
+            {ok,[{addr, inet:ipv4_address()}]} |
             {ok,[]} |
             false,
   State :: state().
@@ -552,9 +553,8 @@ get_GwIP(IF, _, {?DHCP, ?RELEASED}, _State) ->   % The interface lease was relea
   #{?GATEWAY => undefined};
 
 get_GwIP(IF, 1, {?DHCP, undefined}, State) ->
-  Res1 = os:cmd(["ip neighbor show dev ", IF]),
-  Res2 = Res1 =/= [] andalso inet:parse_address(hd(string:split(Res1, " "))),  % the right part of 'andalso' will be evaluated if Res1 =/= []
-  get_GwIP(IF, 2, Res2, State);
+  Res = erlutil:get_default_gateway(IF),
+  get_GwIP(IF, 2, Res, State);
 
 get_GwIP(_IF, _, {?DHCP, IP}, _State) ->
   #{?GATEWAY => IP};  % got IP from DHCP BOUND event
@@ -568,9 +568,8 @@ get_GwIP(IF, Period, _, #{?IP_WAIT_PERIOD := Period}) ->
 
 get_GwIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
   timer:sleep(Interval),
-  Res1 = os:cmd(["ip neighbor show dev ", IF]),
-  Res2 = Res1 =/= [] andalso inet:parse_address(hd(string:split(Res1, " "))),  % the right part of 'andalso' will be evaluated if Res1 =/= []
-  get_GwIP(IF, N+1, Res2, State).
+  Res = erlutil:get_default_gateway(IF),
+  get_GwIP(IF, N+1, Res, State).
 
 %%get_GwIP(IF) -> get_GwIP(IF, application:get_env(?APP, ?DHCP)).  % if LSAM was restarted by DHCP BOUND or RELEASE event then new gateway IP is in the app environment (see lsam_sup:restart/1)
 %%
