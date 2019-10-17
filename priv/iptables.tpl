@@ -101,33 +101,36 @@ COMMIT
 :POSTROUTING ACCEPT
 :PRE_MANGLE_nV -
 :PRE_MANGLE_cust -
-:POST_MANGLE_nV -
-:POST_MANGLE_cust -
+#:POST_MANGLE_nV -
+#:POST_MANGLE_cust -
 :OUT_MANGLE_nV -
 :OUT_MANGLE_cust -
 :DNS_TUN -
 :mES_TUN -
 
+-A PREROUTING -j CONNMARK --restore-mark
+-A PREROUTING -m mark ! --mark 0 -j ACCEPT
 -A PREROUTING -j DNS_TUN
+-A PREROUTING -m mark ! --mark 0 -j CONNMARK --save-mark
+-A PREROUTING -m mark ! --mark 0 -j ACCEPT
 -A PREROUTING -j mES_TUN
+-A PREROUTING -m mark ! --mark 0 -j CONNMARK --save-mark
+-A PREROUTING -m mark ! --mark 0 -j ACCEPT
 -A PREROUTING -j PRE_MANGLE_nV
 -A PREROUTING -j PRE_MANGLE_cust
--A POSTROUTING -j POST_MANGLE_nV
--A POSTROUTING -j POST_MANGLE_cust
+-A PREROUTING -m mark ! --mark 0 -j CONNMARK --save-mark
+#-A POSTROUTING -j POST_MANGLE_nV
+#-A POSTROUTING -j POST_MANGLE_cust
+-A OUTPUT -j CONNMARK --restore-mark
+-A OUTPUT -m mark ! --mark 0 -j ACCEPT
 -A OUTPUT -j OUT_MANGLE_nV
 -A OUTPUT -j OUT_MANGLE_cust
+-A OUTPUT -m mark ! --mark 0 -j CONNMARK --save-mark
 
-#-A PRE_MANGLE_nV -j CONNMARK --restore-mark
-#-A PRE_MANGLE_nV -i IF0 -d hosted_PBX_address -p udp -j MARK --set-mark 5
--A PRE_MANGLE_nV -m mark ! --mark 0 -j ACCEPT
 -A PRE_MANGLE_nV -i IF0 -m condition --condition "IF1_up" -j MARK --set-mark MARK1
 -A PRE_MANGLE_nV -i IF0 -m condition --condition "IF2_up" -j MARK --set-mark MARK2
-#-A PRE_MANGLE_nV -j CONNMARK --save-mark
 
--A PRE_MANGLE_cust -j CONNMARK --restore-mark
--A PRE_MANGLE_cust -m mark ! --mark 0 -j ACCEPT
 PRE_MANGLE_cust.pattern
--A PRE_MANGLE_cust -j CONNMARK --save-mark
 
 -A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF1_up" -j MARK --set-mark MARK1
 -A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF2_up" -j MARK --set-mark MARK2
