@@ -163,7 +163,7 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
 %% @end
 %%--------------------------------------------------------------------
 callback_mode() ->
-  state_functions.
+  [state_functions, state_enter].
 %handle_event_function.
 
 %%--------------------------------------------------------------------
@@ -225,7 +225,7 @@ unknown(cast, pong, #{?NAME := Name} = LoopData) ->
 %%% STANDBY initial state for standby link (weight of this link is greater then peer's one)
 
 standby(enter, _, LoopData) ->
-  ?INFO("Enter into Standby state; do mark_link_down"),
+  ?INFO("Enter standby state: do mark_link_down"),
   mark_link_down(LoopData),
   {next_state, standby, LoopData};
 
@@ -319,6 +319,9 @@ recovering(cast, pang,
 %% ?HANDLE_COMMON substitution calls this function (all state event)
 -spec handle_common(atom()|{atom(), term()}, term(), atom(), #{}) ->
   keep_state_and_data | {keep_state, #{}} | {next_state, atom, #{}}.
+
+handle_common(enter, _, StateName, LoopData) ->
+  {next_state, StateName, LoopData};
 
 handle_common(info, do_ping,
     _StateName, #{?PING_IP := Ip, ?SOCKET := Socket, ?ECHO_WAIT_INTERVAL := Intvl} = _LoopData) ->
