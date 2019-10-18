@@ -246,12 +246,12 @@ set_pinger_spec(#{?CONFIG := #{?INTERFACES := Ifaces, ?PING_IP := PingIP, ?INTER
 set_active_standby(Opts) ->
   case Opts of
     [#{?WEIGHT := W1, ?NAME := N1} = Opt1, #{?WEIGHT := W2, ?NAME := N2} = Opt2] when W1 =< W2 ->
-      [Opt1#{?PINGER_ROLE => active, ?PEER => N2}, Opt2#{?PINGER_ROLE => standby, ?PEER => N1}];
+      [Opt1#{?PRIMARY => true, ?PEER => N2}, Opt2#{?PRIMARY => false, ?PEER => N1}];
 
     [#{?NAME := N1} = Opt1, #{?NAME := N2} = Opt2] ->
-      [Opt1#{?PINGER_ROLE => standby, ?PEER => N2}, Opt2#{?PINGER_ROLE => active, ?PEER => N1}];
+      [Opt1#{?PRIMARY => true, ?PEER => N2}, Opt2#{?PRIMARY => false, ?PEER => N1}];
 
-    [Opt1] -> [Opt1#{?PINGER_ROLE => active, ?PEER => undefined}];
+    [Opt1] -> [Opt1#{?PRIMARY => false, ?PEER => undefined}];
     [] -> []
   end.
 

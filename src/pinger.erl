@@ -113,20 +113,19 @@ start_link(#{?NAME := Name} = Options) ->
 init([]) ->
   {stop, "*** There is no pinger configuration ***"};
 
-init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Interval, ?PINGER_ROLE := Role, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
+init([#{?NAME := Interface, ?IFADDR1 := IP, ?INTERVAL := Interval, ?PRIMARY := PrimaryPinger, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
   process_flag(trap_exit, true),
   ?INFO("Pinger:: ~p is started with options:: ~p", [Interface, Options]),
   SbyIntvl = application:get_env(?APP, ?SBY_PING_INTERVAL, 600*1000),
   File = [?IPTAB_TRIGGER_PREFIX, Interface, ?IPTAB_TRIGGER_SUFIX],
   PeerName = proc_name:pv(?MODULE, list_to_binary(Peer)),
   {ok, IfIP} = inet:parse_address(IP),
-  ahpp_consumer:subscribe(self(), [?INTERFACES_ACTIVE_REQ]),
+  ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   {StateName, Socket, TRef} =
     case gen_icmp:open([], [{ip, IfIP}]) of
-      {ok, S} when Role == standby ->
+      {ok, S} when PrimaryPinger == false ->
         ?INFO("Standby pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, S, IP, SbyIntvl]),
         {ok, T} = timer:send_interval(SbyIntvl, do_ping),
-%%        mark_link_down(#{?PEER => PeerName, ?COND_TRIGGER => File, ?GATEWAY => GwIP}),
         {standby, S, T};
       {ok, S} ->
         ?INFO("Pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, S, IP, Interval]),
@@ -141,6 +140,7 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
     ?PEER := PeerName,     % peer pinger process name to send up/down events
     ?TREF => TRef,         % do-ping timer reference
     ?SOCKET => Socket,     % "socket" = pid of gen_icmp server
+    ?PEER_DOWN => undefined,
     ?PONGS_IN_ROW => 0,    % number of consecutive returned pings
     ?PANGS_IN_ROW => 0,    % number of lost pings in row
     ?COND_TRIGGER => File,  % file name of iptables condition match add-on trigger
@@ -148,7 +148,7 @@ init([#{?NAME := Interface, ?IFADDR1 := IP, ?GATEWAY := GwIP, ?INTERVAL := Inter
     ?ECHO_WAIT_INTERVAL => application:get_env(?APP, ?ECHO_WAIT_INTERVAL, ?ECHO_WAIT_MS)
   },
   case StateName of
-    stop -> {stop, "*** ICMP socket was not open ***"};
+    stop -> {stop, "*** ICMP socket was not opened ***"};
     _ -> {ok, StateName, LoopData}
   end.
 
@@ -212,6 +212,17 @@ unknown(cast, pang, #{?NAME := Name} = LoopData) ->
   mark_link_down(LoopData),
   {next_state, down, LoopData};
 
+unknown(cast, pong, #{?PEER := undefined, ?NAME := Name, ?PRIMARY := Primary} = LoopData) ->
+  ?INFO("Pinger:: ~p got PONG and goes UP", [Name]),
+%% @TODO notify subscribers that pinger goes up
+  mark_link_up(LoopData),
+  %% send switchover event only once at startup in case of single pinger
+  ahpp_producer:send(
+    ?SWITCHOVER_EVENT,
+    jsone:encode([{<<"name">>, list_to_binary(Name)}, {<<"primary">>, Primary}])
+  ),
+  {next_state, up, LoopData};
+
 unknown(cast, pong, #{?NAME := Name} = LoopData) ->
   ?INFO("Pinger:: ~p got PONG and goes UP", [Name]),
 %% @TODO notify subscribers that pinger goes up
@@ -229,11 +240,11 @@ standby(enter, _, LoopData) ->
   mark_link_down(LoopData),
   {next_state, standby, LoopData};
 
-standby(cast, ?PEER_DOWN, #{?NAME := _Name, ?INTERVAL := Interval, ?TREF := TRef} = LoopData) ->
-  ?INFO("Standby pinger:: ~p got PEER_DOWN", [_Name]),
+standby(cast, ?PEER_DOWN, #{?NAME := Name, ?INTERVAL := Interval, ?TREF := TRef} = LoopData) ->
+  ?INFO("Standby pinger:: ~p got PEER_DOWN", [Name]),
   timer:cancel(TRef),  % cancel STANDBY_PING_INTERVAL timer
   {ok, NewTRef} = timer:send_interval(Interval, do_ping),
-  {next_state, unknown, LoopData#{?TREF := NewTRef}};
+  {next_state, unknown, LoopData#{?TREF := NewTRef, ?PEER_DOWN := true}};
 
 standby(cast, pang, #{?NAME := Name}) ->
   ?INFO("Standby pinger:: ~p got PANG", [Name]),
@@ -329,54 +340,52 @@ handle_common(info, do_ping,
   keep_state_and_data;
 
 handle_common(cast, ?PEER_UP, StateName,
-    #{?PINGER_ROLE := standby, ?TREF := TRef, ?NAME := _Name, ?SBY_PING_INTERVAL := SbyIntvl} = LoopData)
+    #{?PRIMARY := false, ?TREF := TRef, ?NAME := _Name, ?SBY_PING_INTERVAL := SbyIntvl} = LoopData)
   when StateName =/= standby andalso StateName =/= unknown ->
   ?INFO("Standby pinger:: ~p being in state:: ~p got PEER_UP and goes STANDBY state", [_Name, StateName]),
 %%  mark_link_down(LoopData),
   timer:cancel(TRef),  % cancel default interval timer
   {ok, NewTRef} = timer:send_interval(SbyIntvl, do_ping),
-  {next_state, standby, LoopData#{?TREF := NewTRef}};
+  {next_state, standby, LoopData#{?TREF := NewTRef, ?PEER_DOWN := false}};
 
 %% Suppress unappropriated link state events.
 %%  e.g. ACTIVE link being in DOWN state or STANDBY link being in STANDBY state
 %%  does not care if its peer link goes UP
-handle_common(cast, ?PEER_UP, StateName, #{?NAME :=Interface} = _LoopData) ->
+handle_common(cast, ?PEER_UP, StateName, #{?NAME :=Interface} = LoopData) ->
   ?DEBUG("No-action event:PEER_UP for pinger:: ~p in state:'~p'", [Interface, StateName]),
-  keep_state_and_data;
+  {keep_state, LoopData#{?PEER_DOWN := false}};
 
-handle_common(cast, ?PEER_DOWN, StateName, #{?NAME := Interface} = _LoopData) ->
+handle_common(cast, ?PEER_DOWN, StateName, #{?NAME := Interface} = LoopData) ->
   ?DEBUG("No-action event:PEER_DOWN for pinger:: ~p in state:'~p'", [Interface, StateName]),
-  keep_state_and_data;
+  {keep_state, LoopData#{?PEER_DOWN := true}};
 
 handle_common(info, {icmp, Pid, IP,_,_}, StateName, #{?NAME := Interface} = _LoopData) ->
   ?DEBUG("Unexpected ICMP event for pinger:: ~p in state:'~p' from:: ~p IP:: ~p",
     [Interface, StateName, Pid, IP]),
   keep_state_and_data;
 
-handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, up,
-    #{?PINGER_ROLE := active, ?NAME := IF} = _LoopData) ->
+handle_common(info, {received, ?INTERFACE_STATE_REQ, _Priority, JsonBinData} = Event, up,
+    #{?PRIMARY := true, ?NAME := IF} = _LoopData) ->
   ?INFO("SCM2 request:: ~p in state:: up", [Event]),
-  ahpp_producer:send(
-    ?INTERFACES_ACTIVE_RESP,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"failover">>, true}])
-  ),
+  respond_iface_state_to_scm2(IF, true, JsonBinData),
   keep_state_and_data;
 
-handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, up,
+handle_common(info, {received, ?INTERFACE_STATE_REQ, _Priority, JsonBinData} = Event, up,
     #{?NAME := IF} = _LoopData) ->
   ?INFO("SCM2 request:: ~p in state:: up", [Event]),
-  ahpp_producer:send(
-    ?INTERFACES_ACTIVE_RESP,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"failover">>, false}])
-  ),
+  respond_iface_state_to_scm2(IF, false, JsonBinData),
   keep_state_and_data;
 
-handle_common(info, {received, ?INTERFACES_ACTIVE_REQ, _Priority, _JsonBinData} = Event, StateName, _LoopData) ->
-  ?INFO("SCM2 request:: ~p in state:: ~p", [Event, StateName]),
-  ahpp_producer:send(
-    ?INTERFACES_ACTIVE_RESP,
-    jsone:encode([{<<"name">>, null}, {<<"failover">>, false}])
-  ),
+handle_common(info, {received, ?INTERFACE_STATE_REQ, _Priority, JsonBinData} = Event, down,
+    #{?PEER := undefined} = _LoopData) ->
+  ?INFO("SCM2 request:: ~p in state:: down", [Event]),
+  respond_iface_state_to_scm2(null, false, JsonBinData),
+  keep_state_and_data;
+
+handle_common(info, {received, ?INTERFACE_STATE_REQ, _Priority, JsonBinData} = Event, down,
+    #{?PEER_DOWN := true} = _LoopData) ->
+  ?INFO("SCM2 request:: ~p in state:: down", [Event]),
+  respond_iface_state_to_scm2(null, false, JsonBinData),
   keep_state_and_data;
 
 handle_common(EventType, Event, StateName, #{?NAME := Interface} = _LoopData) ->
@@ -480,56 +489,55 @@ ping(Socket, Ip, Timeout) ->
   end.
 
 %%--------------------------------------------------------------------
-
 mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
 %%  , ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
 %%  route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
-  os:cmd(?CONNTRACK_FLUSH),
-  ahpp_producer:send(
-    <<"net.interface.status">>,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"up">>}])
-  );
-mark_link_up(#{?PINGER_ROLE := active} = LoopData) ->
-  mark_link_up(LoopData, true);
-mark_link_up(LoopData) ->
-  mark_link_up(LoopData, false).
-  
-mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF}, Failover) ->
+  send_status_to_scm2(IF, <<"up">>);
+
+mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?PRIMARY := Primary}) ->
 %%, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
   gen_statem:cast(Peer, ?PEER_UP),
 %%  route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
   os:cmd(?CONNTRACK_FLUSH),
   ahpp_producer:send(
-    <<"net.switchover">>,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"failover">>, Failover}])
+    ?SWITCHOVER_EVENT,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"primary">>, Primary}])
   ),
-  ahpp_producer:send(
-    <<"net.interface.status">>,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"up">>}])
-  ).
+  send_status_to_scm2(IF, <<"up">>).
 
 %%--------------------------------------------------------------------
-
 %% Do not delete default route if the pinger has no peer
 mark_link_down(#{?PEER := undefined, ?NAME := IF}) ->
-  ahpp_producer:send(
-    <<"net.interface.status">>,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"down">>}])
-  );
+  send_status_to_scm2(IF, <<"down">>);
 
 mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
 %%, ?GATEWAY := GwIP}) ->
   gen_statem:cast(Peer, ?PEER_DOWN),
   file:write_file(FileName, "0"),
-  ahpp_producer:send(
-    <<"net.interface.status">>,
-    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, <<"down">>}])
-  ).
+  send_status_to_scm2(IF, <<"down">>).
 %%  route_down(GwIP).
 
 %%--------------------------------------------------------------------
+send_status_to_scm2(IF, Status) ->
+  ahpp_producer:send(
+    ?INTERFACES_STATUS_EVENT,
+    jsone:encode([{<<"name">>, list_to_binary(IF)}, {<<"status">>, Status}])
+  ).
+
+respond_iface_state_to_scm2(IF, Primary, JsonBinData) when is_list(IF) ->
+  respond_iface_state_to_scm2(list_to_binary(IF), Primary, JsonBinData);
+respond_iface_state_to_scm2(IF, Primary, JsonBinData) ->
+  #{<<"correlation">> := Correlation} = jsone:decode(JsonBinData),
+  ahpp_producer:send(
+    ?INTERFACES_STATE_RESP,
+    jsone:encode([
+      {<<"name">>, IF},
+      {<<"primary">>, Primary},
+      {<<"correlation">>, Correlation}
+    ])
+  ).
 
 %%route_up(_, undefined, _) -> ok;
 %%route_up(IF, GwIP, Weight) ->

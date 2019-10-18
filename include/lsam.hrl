@@ -62,8 +62,8 @@
 -define(PING_FAILURE_TO_GO_DOWN, <<"pingFailureBeforeDown">>). % max pings loss to bring interface down
 -define(PING_SUCCESS_TO_GO_UP, <<"pingSuccessBeforeUp">>).   % min pings loss to bring interface up after down
 
--define(PEER, peer).                % name of peer pinger
--define(PINGER_ROLE, pinger_role).  % role of pinger process - active/standby
+-define(PEER, peer).            % name of a peer pinger
+-define(PRIMARY, primary_pinger).  % it's 'true' if the pinger attached to the primary interface
 %% END config keys names
 
 %%--------------------------------------------------------------------
@@ -101,7 +101,7 @@
 -define(IPTABLES_TEMPLATE, "iptables.tpl").
 -define(IPTABLES_UPDATED,  "iptables.upd").
 -define(IPTABLES_RESTORE,  "iptables-restore").
--define(CONNTRACK_FLUSH, "conntrack -F").
+-define(CONNTRACK_FLUSH, "conntrack -F 2> /dev/null;").
 %% END netconfig module definitions
 
 %%--------------------------------------------------------------------
@@ -191,8 +191,10 @@
 -define(SBY_PING_INTERVAL, standby_ping_interval).  % reference to app env var (see sys.config)
 -define(ECHO_WAIT_INTERVAL, ping_wait_interval).    % reference to app env var (see sys.config)
 
--define(INTERFACES_ACTIVE_REQ, <<"LSAM.interface.active.request">>).
--define(INTERFACES_ACTIVE_RESP, <<"LSAM.interface.active.response">>).
+-define(INTERFACE_STATE_REQ, <<"LSAM.network.interface.request">>).
+-define(INTERFACES_STATE_RESP, <<"LSAM.network.interface.response">>).
+-define(SWITCHOVER_EVENT, <<"event.network.route.switchover">>).
+-define(INTERFACES_STATUS_EVENT, <<"event.network.interface.status">>).
 %% END pinger module definitions
 
 %%--------------------------------------------------------------------
