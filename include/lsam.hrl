@@ -53,17 +53,21 @@
 -define(STATIC, <<"static">>).
 -define(WEIGHT, <<"weight">>).          % network interface route weight
 -define(GATEWAY, <<"gateway">>).        % network route gateway IP
--define(PING_IP, <<"pingIPaddress">>).  % host IP to ping e.g. "8.8.8.8"
--define(INTERVAL, <<"pingInterval">>).  % ping interval in ms
 -define(INTERFACES, <<"interfaces">>).
 -define(IFADDR1, <<"primaryIPAddress">>).  % interface primary IP address
 -define(IFADDR2, <<"secondaryIPAddresses">>).  % interface secondary IP address
 -define(NETMASK, <<"netmask">>).
+-define(PING_IP, <<"pingIPaddress">>).  % host IP to ping e.g. "8.8.8.8"
+-define(INTERVAL, <<"pingInterval">>).  % ping interval in ms
+%%-define(SBY_PING_INTERVAL, <<"pingSecondaryInterval">>).  % ping interval in ms of the standby pinger (secondary interface aka LTE)
+%%-define(ECHO_WAIT_INTERVAL, <<"pingEchoInterval">>).    % how long to wait for ICMP echo
 -define(PING_FAILURE_TO_GO_DOWN, <<"pingFailureBeforeDown">>). % max pings loss to bring interface down
 -define(PING_SUCCESS_TO_GO_UP, <<"pingSuccessBeforeUp">>).   % min pings loss to bring interface up after down
+%%-define(IP_WAIT_INTERVAL, <<"ifaceIpWaitInterval">>).  % timeout between attempts of getting interface IP or gateway IP
+%%-define(IP_WAIT_PERIOD,  <<"ifaceIpWaitPeriod">>).     % number of attempts
 
--define(PEER, peer).                % name of peer pinger
--define(PINGER_ROLE, pinger_role).  % role of pinger process - active/standby
+-define(PEER, peer).            % name of a peer pinger
+-define(IS_PRIMARY, primary_pinger).  % it's 'true' if the pinger attached to the primary interface
 %% END config keys names
 
 %%--------------------------------------------------------------------
@@ -101,7 +105,7 @@
 -define(IPTABLES_TEMPLATE, "iptables.tpl").
 -define(IPTABLES_UPDATED,  "iptables.upd").
 -define(IPTABLES_RESTORE,  "iptables-restore").
--define(CONNTRACK_FLUSH, "conntrack -F").
+-define(CONNTRACK_FLUSH, "conntrack -F 2> /dev/null;").
 %% END netconfig module definitions
 
 %%--------------------------------------------------------------------
@@ -190,6 +194,11 @@
 
 -define(SBY_PING_INTERVAL, standby_ping_interval).  % reference to app env var (see sys.config)
 -define(ECHO_WAIT_INTERVAL, ping_wait_interval).    % reference to app env var (see sys.config)
+
+-define(INTERFACE_STATE_REQ, <<"LSAM.network.interface.request">>).
+-define(INTERFACES_STATE_RESP, <<"LSAM.network.interface.response">>).
+-define(SWITCHOVER_EVENT, <<"event.network.route.switchover">>).
+-define(INTERFACES_STATUS_EVENT, <<"event.network.interface.status">>).
 %% END pinger module definitions
 
 %%--------------------------------------------------------------------

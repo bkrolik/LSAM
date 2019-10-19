@@ -266,6 +266,7 @@ handle_common(EventType, Event, StateName, _State) ->
 %% @end
 %%--------------------------------------------------------------------
 terminate(_Reason, _StateName, #{?FIFO_IN := FifoIn, ?FIFO_OUT := FifoOut}) ->
+  ahpp_consumer:unsubscribe(self()),
   fifo_close(FifoIn),
   fifo_close(FifoOut),
   ok.
