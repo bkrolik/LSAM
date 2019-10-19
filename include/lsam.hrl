@@ -53,17 +53,21 @@
 -define(STATIC, <<"static">>).
 -define(WEIGHT, <<"weight">>).          % network interface route weight
 -define(GATEWAY, <<"gateway">>).        % network route gateway IP
--define(PING_IP, <<"pingIPaddress">>).  % host IP to ping e.g. "8.8.8.8"
--define(INTERVAL, <<"pingInterval">>).  % ping interval in ms
 -define(INTERFACES, <<"interfaces">>).
 -define(IFADDR1, <<"primaryIPAddress">>).  % interface primary IP address
 -define(IFADDR2, <<"secondaryIPAddresses">>).  % interface secondary IP address
 -define(NETMASK, <<"netmask">>).
+-define(PING_IP, <<"pingIPaddress">>).  % host IP to ping e.g. "8.8.8.8"
+-define(INTERVAL, <<"pingInterval">>).  % ping interval in ms
+%%-define(SBY_PING_INTERVAL, <<"pingSecondaryInterval">>).  % ping interval in ms of the standby pinger (secondary interface aka LTE)
+%%-define(ECHO_WAIT_INTERVAL, <<"pingEchoInterval">>).    % how long to wait for ICMP echo
 -define(PING_FAILURE_TO_GO_DOWN, <<"pingFailureBeforeDown">>). % max pings loss to bring interface down
 -define(PING_SUCCESS_TO_GO_UP, <<"pingSuccessBeforeUp">>).   % min pings loss to bring interface up after down
+%%-define(IP_WAIT_INTERVAL, <<"ifaceIpWaitInterval">>).  % timeout between attempts of getting interface IP or gateway IP
+%%-define(IP_WAIT_PERIOD,  <<"ifaceIpWaitPeriod">>).     % number of attempts
 
 -define(PEER, peer).            % name of a peer pinger
--define(PRIMARY, primary_pinger).  % it's 'true' if the pinger attached to the primary interface
+-define(IS_PRIMARY, primary_pinger).  % it's 'true' if the pinger attached to the primary interface
 %% END config keys names
 
 %%--------------------------------------------------------------------

@@ -231,9 +231,10 @@ set_pinger_spec(#{?CONFIG := #{?INTERFACES := Ifaces, ?PING_IP := PingIP, ?INTER
                   ?PING_FAILURE_TO_GO_DOWN := PangsToGoDown, ?PING_SUCCESS_TO_GO_UP := PongsToGoUp}}) ->
   % now we do not need LAN parameters and interfaces without IP addr
   % add ping options for every public interface
+  SbyIntvl = application:get_env(?APP, ?SBY_PING_INTERVAL, 600*1000),
   NewOpts = [
     Public#{?PING_IP => binary_to_list(PingIP), ?PING_SUCCESS_TO_GO_UP => PongsToGoUp,
-            ?PING_FAILURE_TO_GO_DOWN => PangsToGoDown, ?INTERVAL => Interval}
+            ?PING_FAILURE_TO_GO_DOWN => PangsToGoDown, ?INTERVAL => Interval, ?SBY_PING_INTERVAL => SbyIntvl}
     || #{?TYPE := ?PUBLIC, ?IFADDR1 := IP} = Public <- Ifaces, IP =/= undefined
   ],
   set_active_standby(NewOpts).
@@ -246,12 +247,12 @@ set_pinger_spec(#{?CONFIG := #{?INTERFACES := Ifaces, ?PING_IP := PingIP, ?INTER
 set_active_standby(Opts) ->
   case Opts of
     [#{?WEIGHT := W1, ?NAME := N1} = Opt1, #{?WEIGHT := W2, ?NAME := N2} = Opt2] when W1 =< W2 ->
-      [Opt1#{?PRIMARY => true, ?PEER => N2}, Opt2#{?PRIMARY => false, ?PEER => N1}];
+      [Opt1#{?IS_PRIMARY => true, ?PEER => N2}, Opt2#{?IS_PRIMARY => false, ?PEER => N1}];
 
     [#{?NAME := N1} = Opt1, #{?NAME := N2} = Opt2] ->
-      [Opt1#{?PRIMARY => true, ?PEER => N2}, Opt2#{?PRIMARY => false, ?PEER => N1}];
+      [Opt1#{?IS_PRIMARY => false, ?PEER => N2}, Opt2#{?IS_PRIMARY => true, ?PEER => N1}];
 
-    [Opt1] -> [Opt1#{?PRIMARY => false, ?PEER => undefined}];
+    [Opt1] -> [Opt1#{?IS_PRIMARY => true, ?PEER => undefined}];
     [] -> []
   end.
 
@@ -553,7 +554,7 @@ get_GwIP(IF, _, {?DHCP, ?RELEASED}, _State) ->   % The interface lease was relea
   #{?GATEWAY => undefined};
 
 get_GwIP(IF, 1, {?DHCP, undefined}, State) ->
-  Res = erlutil:get_default_gateway(IF),
+  Res = erlutil:get_gateway(IF),
   get_GwIP(IF, 2, Res, State);
 
 get_GwIP(_IF, _, {?DHCP, IP}, _State) ->
@@ -568,7 +569,7 @@ get_GwIP(IF, Period, _, #{?IP_WAIT_PERIOD := Period}) ->
 
 get_GwIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
   timer:sleep(Interval),
-  Res = erlutil:get_default_gateway(IF),
+  Res = erlutil:get_gateway(IF),
   get_GwIP(IF, N+1, Res, State).
 
 %%get_GwIP(IF) -> get_GwIP(IF, application:get_env(?APP, ?DHCP)).  % if LSAM was restarted by DHCP BOUND or RELEASE event then new gateway IP is in the app environment (see lsam_sup:restart/1)
