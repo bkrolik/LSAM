@@ -62,7 +62,6 @@
   dhcp() := #{interface() := inet:ipv4_address() | ?RELEASED} | #{},
   ?CONFIG => map()
 }.
--type patterns_list() :: [{Pattern :: string(), Value :: [string(),...]},...].
 
 %%%===================================================================
 %%% API
@@ -110,6 +109,7 @@ init([]) ->
   gen_server:cast(?SERVER, netconfig_set_config),
   State = #{
     ?DHCP => #{},
+    ?NET_PATT => #{},
     ?SAFE_MODE => SafeMode,
     ?IP_WAIT_PERIOD => Period,      % number of attempts of getting interface IP addr
     ?IP_WAIT_INTERVAL => Interval   % interval in msec during which interface IP addr is expected
@@ -149,6 +149,7 @@ handle_cast({netconfig_reset_config, Map}, #{?DHCP := DhcpData} = State) ->
   UpdDhcpData = maps:get(?DHCP, Map, #{}),
   UpdState = #{
     ?DHCP => maps:merge(DhcpData, UpdDhcpData),
+    ?NET_PATT => #{},
     ?SAFE_MODE => SafeMode,
     ?IP_WAIT_PERIOD => Period,     % number of attempts of getting interface IP addr
     ?IP_WAIT_INTERVAL => Interval  % interval in msec during which interface IP addr is expected
@@ -205,10 +206,10 @@ get_config(State) ->
   ?DEBUG("LSAM config:: ~p", [StateCfg]),
   {ok, UpdStateCfg} = get_IfIP_GwIP(StateCfg),  % update config options with interface IP and its gateway IP addresses
   ?DEBUG("Updated config:: ~p", [UpdStateCfg]),
-  {NetPatterns, UpdStateNet} = build_net_patterns(UpdStateCfg),  % build [Pattern ,Value] list of the network config
-  ok = set_routing(UpdStateNet, NetPatterns),
+  NewState = build_net_patterns(UpdStateCfg),  % build [Pattern ,Value] list of the network config
+  ok = set_routing(NewState),
   ok =
-    case catch set_iptables(UpdStateNet, NetPatterns) of
+    case catch set_iptables(NewState) of
       ok -> ok;
       Reason ->
         ?CRITICAL("LSAM CANNOT CONFIGURE IPTABLES:: ~p", [Reason]),
@@ -216,9 +217,10 @@ get_config(State) ->
         {error, Reason}
     end,
   evnt_mgr:send_response(?ACK),
-  mES:start(),
-  start_pingers(UpdStateNet),
-  {ok, UpdStateNet}.
+  #{?NET_PATT := NetPatterns} = NewState,
+  mES:start(NetPatterns),
+  start_pingers(NewState),
+  {ok, NewState}.
 
 %%--------------------------------------------------------------------
 -spec(start_pingers(state()) -> ok).
@@ -309,8 +311,8 @@ lsam_config(State) ->
 %%<IF1> <IP1> <SUBNET1> <NETMASK1>   : wan1
 %%<IF2> <IP2> <SUBNET2> <NETMASK2>   : wan2
 %%<SPECIAL_K_ADDRESS>          : customerer firewall IP
--spec(set_iptables(State :: state(), NetParam :: patterns_list()) -> ok | {error, term()}).
-set_iptables(#{?CONFIG := #{<<"bbm">> := #{<<"common">> := Bbm}} = Cfg, ?SAFE_MODE := SafeMode}, NetPatterns) ->
+-spec(set_iptables(State :: state()) -> ok | {error, term()}).
+set_iptables(#{?CONFIG := #{<<"bbm">> := #{<<"common">> := Bbm}} = Cfg, ?SAFE_MODE := SafeMode, ?NET_PATT := NetPatterns}) ->
   PrivPath = code:priv_dir(?APP),
   BBMsPatterns = maps:to_list(Bbm),
   Firewall = firewall:build_firewall_rules(Cfg),
@@ -328,7 +330,7 @@ set_iptables(#{?CONFIG := #{<<"bbm">> := #{<<"common">> := Bbm}} = Cfg, ?SAFE_MO
     Reason -> {error, Reason}
   end;
 
-set_iptables(_State, _NetParams) ->
+set_iptables(_State) ->
   {error, iptables_error}.
 
 %%--------------------------------------------------------------------
@@ -379,7 +381,7 @@ parse_template(Template, [{Pattern, Value} | Tail]) ->
 %%  parse_line(NewLine, Tail).
 
 %%--------------------------------------------------------------------
-set_routing(#{?SAFE_MODE := SafeMode}, NetPatterns) ->
+set_routing(#{?SAFE_MODE := SafeMode, ?NET_PATT := NetPatterns}) ->
   PrivPath = code:priv_dir(?APP),
   RoutingTpl = lists:flatten(read_file(filename:join([PrivPath, ?ROUTING_TEMPLATE]))),
   RoutingUpd = parse_template(RoutingTpl, NetPatterns),
@@ -392,7 +394,7 @@ set_routing(#{?SAFE_MODE := SafeMode}, NetPatterns) ->
 %% It gets network parameters and returns patterns list
 build_net_patterns(#{?CONFIG := #{?INTERFACES := Ifaces} = Cfg} = State) ->
   {PattList, ConnMarks} = build_net_patterns(Ifaces, 1, {[], #{}}),
-  {PattList, State#{?CONFIG := Cfg#{?CONN_MARK => ConnMarks}}}.
+  State#{?NET_PATT := PattList, ?CONFIG := Cfg#{?CONN_MARK => ConnMarks}}.
 
 build_net_patterns([], _, Acc) ->
   ?DEBUG("build_net_patterns:: ~p", [Acc]),
@@ -539,7 +541,7 @@ get_IfIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
 %% Get gateway IP in IP_WAIT_PERIOD number of attempts and in IP_WAIT_TIMEOUT between the attempts
 %%-spec get_GwIP(IF :: interface(), State :: state()) -> #{?GATEWAY => inet:ipv4_address() | undefined}.
 get_GwIP(IF, #{?DHCP := GwIP_from_DHCP} = State) ->
-  get_GwIP(IF, 1, {?DHCP, maps:get(IF, GwIP_from_DHCP, undefined)}, State).  % if LSAM was restarted by DHCP event and new gateway IP is stored in ETS (see lsam_sup:restart/1)
+  get_GwIP(IF, 0, {?DHCP, maps:get(IF, GwIP_from_DHCP, undefined)}, State).  % if LSAM was restarted by DHCP event and new gateway IP is stored in ETS (see lsam_sup:restart/1)
 
 -spec get_GwIP(IF, N, Result, State) -> inet:ipv4_address() | undefined when
   IF :: interface(),
@@ -553,9 +555,10 @@ get_GwIP(IF, _, {?DHCP, ?RELEASED}, _State) ->   % The interface lease was relea
   ?WARNING("interface:: ~p cannot get its gateway IP address, it coulde be released by DHCP", [IF]),
   #{?GATEWAY => undefined};
 
-get_GwIP(IF, 1, {?DHCP, undefined}, State) ->
+get_GwIP(IF, 0, {?DHCP, undefined}, State) ->
   Res = erlutil:get_gateway(IF),
-  get_GwIP(IF, 2, Res, State);
+  ?DEBUG("get_gateway result:: ~p", [Res]),
+  get_GwIP(IF, 1, Res, State);
 
 get_GwIP(_IF, _, {?DHCP, IP}, _State) ->
   #{?GATEWAY => IP};  % got IP from DHCP BOUND event
@@ -570,6 +573,7 @@ get_GwIP(IF, Period, _, #{?IP_WAIT_PERIOD := Period}) ->
 get_GwIP(IF, N, _, #{?IP_WAIT_INTERVAL := Interval} = State) ->
   timer:sleep(Interval),
   Res = erlutil:get_gateway(IF),
+  ?DEBUG("get_gateway result:: ~p", [Res]),
   get_GwIP(IF, N+1, Res, State).
 
 %%get_GwIP(IF) -> get_GwIP(IF, application:get_env(?APP, ?DHCP)).  % if LSAM was restarted by DHCP BOUND or RELEASE event then new gateway IP is in the app environment (see lsam_sup:restart/1)

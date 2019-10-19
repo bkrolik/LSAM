@@ -54,6 +54,7 @@
   unknown/3,
   standby/3,
   recovering/3,
+  set_timer/3,
 %% OTP handlers
 %  handle_event/4,
   terminate/3,
@@ -128,7 +129,7 @@ init([#{?NAME := Interface, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
     ?ECHO_WAIT_INTERVAL => application:get_env(?APP, ?ECHO_WAIT_INTERVAL, ?ECHO_WAIT_MS)
   },
   gen_statem:cast(proc_name:pv(?MODULE, list_to_binary(Interface)), set_timer),
-  {ok, unknown, LoopData}.
+  {ok, set_timer, LoopData}.
 
 %%--------------------------------------------------------------------
 %% @private
@@ -182,25 +183,28 @@ callback_mode() ->
 
 %%% UNKNOWN - initial state
 %% set ping timer for the primary interface pinger
-unknown(cast, set_timer, #{?IS_PRIMARY := true, ?NAME := Interface, ?IFADDR1 := IP, ?INTERVAL := Interval} = LoopData) ->
+set_timer(enter, _OldState, LoopData) ->
+  {next_state, set_timer, LoopData};
+
+set_timer(cast, set_timer, #{?IS_PRIMARY := true, ?NAME := Interface, ?IFADDR1 := IP, ?INTERVAL := Interval} = LoopData) ->
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   case gen_icmp:open([], [{ip, IfIP}]) of
     {ok, Socket} ->
       ?INFO("Pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, Socket, IP, Interval]),
       {ok, TRef} = timer:send_interval(Interval, do_ping),
-      {keep_state, LoopData#{?SOCKET => Socket, ?TREF => TRef}};
+      {next_state, unknown, LoopData#{?SOCKET => Socket, ?TREF => TRef}};
     Reason ->
       ?ERROR("Interface:: ~p can not open gen_icmp socker, reason:: ~p", [Interface, Reason]),
       {stop, "*** ICMP socket was not opened ***"}
   end;
 
 %% set timer for the secondary interface pinger
-unknown(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := 0} = LoopData) ->
+set_timer(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := 0} = LoopData) ->
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   {next_state, standby, LoopData#{?SOCKET => undefined, ?TREF => undefined}};
 
-unknown(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl, ?NAME := Interface, ?IFADDR1 := IP} = LoopData) ->
+set_timer(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl, ?NAME := Interface, ?IFADDR1 := IP} = LoopData) ->
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   case gen_icmp:open([], [{ip, IfIP}]) of
@@ -213,6 +217,12 @@ unknown(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl,
       {stop, "*** ICMP socket was not opened ***"}
   end;
 
+set_timer(EventType, Event, #{?NAME := Interface} = _LoopData) ->
+  ?DEBUG("Pinger:: ~p posponed event:: {~p, ~p}", [Interface, EventType, Event]),
+  {keep_state_and_data, postpone}.
+
+%%--------------------------------------------------------------------
+%%% UNKNOWN - initial state for the primary pinger, and it's transitional state for
 unknown(cast, pang, #{?NAME := IF} = LoopData) ->
   ?INFO("Pinger:: ~p got PANG and goes DOWN", [IF]),
   mark_link_down(LoopData),
