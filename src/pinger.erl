@@ -11,25 +11,6 @@
 %%% @doc Link state manager FSM
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%
-%%%       MODIFICATION HISTORY:
-%%%
-%%% Date         Change
-%%% -----------  ----------------------------
-%%% 09-Jul-2018  Initial version
-%%% 14-Aug-2018  Fixed an issue when link is up and it has no IP address.
-%%%              Added LTE timer interval
-%%% 21-Aug-2018  Removed periodical check if interface IP
-%%% 06-Sep-2018  Some cosmetic issues were fixed
-%%% 12-Oct-2018  When the pinger goes down and it has no peer, it should not delete default route
-%%% 15-Oct-2018  Added configurable ping echo wait timeout
-%%% 30-Oct-2018  GO UP and GO DOWN ping thresholds are now configurable
-%%% 13-Jan-2019  Fix-on-fix of the issue from 12-Oct-2018
-%%% 11-Mar-2019  Changes associated with getting rid of obsolete LSM config.
-%%% 10-Oct-2019  Removed deleting default routing in case of switchover
-%%% 15-Oct-2019  Added SCM2 notification via ZeroMQ about switchover events
-%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 -module(pinger).
 -author("rmikhailov").
@@ -504,16 +485,14 @@ ping(Socket, Ip, Timeout) ->
   end.
 
 %%--------------------------------------------------------------------
-mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
-%%  , ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
-%%  route_up(IF, GwIP, Weight),
+mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+  route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
   send_status_to_scm2(IF, <<"up">>);
 
-mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMARY := IsPrimary}) ->
-%%, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMARY := IsPrimary, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
   gen_statem:cast(Peer, ?PEER_UP),
-%%  route_up(IF, GwIP, Weight),
+  route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
   os:cmd(?CONNTRACK_FLUSH),
   send_switchover_to_scm2(IF, IsPrimary),
@@ -524,12 +503,11 @@ mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMAR
 mark_link_down(#{?PEER := undefined, ?NAME := IF}) ->
   send_status_to_scm2(IF, <<"down">>);
 
-mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
-%%, ?GATEWAY := GwIP}) ->
+mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?GATEWAY := GwIP}) ->
   gen_statem:cast(Peer, ?PEER_DOWN),
   file:write_file(FileName, "0"),
+  route_down(GwIP),
   send_status_to_scm2(IF, <<"down">>).
-%%  route_down(GwIP).
 
 %%--------------------------------------------------------------------
 send_status_to_scm2(IF, Status) ->
@@ -557,15 +535,12 @@ respond_iface_state_to_scm2(IF, IsPrimary, JsonBinData) ->
     ])
   ).
 
-%%route_up(_, undefined, _) -> ok;
-%%route_up(IF, GwIP, Weight) ->
-%%%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF++" metric "++Weight).
-%%  os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, ";",  ?CONNTRACK_FLUSH]).
-%%%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF).
-%%
-%%route_down(undefined) -> ok;
-%%route_down(GwIP) ->
-%%  os:cmd(["ip route del default via ", GwIP]).
-%%%%  os:cmd("ip route del default via "++GwIP++";" ++ ?CONNTRACK_FLUSH).
+route_up(_, undefined, _) -> ok;
+route_up(IF, GwIP, Weight) ->
+  os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, ";",  ?CONNTRACK_FLUSH]).
+
+route_down(undefined) -> ok;
+route_down(GwIP) ->
+  os:cmd(["ip route del default via ", GwIP]).
 
 %%--------------------------------------------------------------------
