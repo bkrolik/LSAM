@@ -79,7 +79,13 @@ reset() ->
 -spec get_dns_tun(DnsTunIP :: list()) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_dns_tun(DnsTunIP) when is_list(DnsTunIP) ->
-  gen_server:call(?SERVER, {get_dns_tun, DnsTunIP});
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN"),
+      undefined;
+    _ ->
+      gen_server:call(?SERVER, {get_dns_tun, DnsTunIP})
+  end;
 
 get_dns_tun(DnsTunIP) ->
   ?WARNING("wrong DNS TUN interface IP format:: ~p", [DnsTunIP]),
@@ -89,7 +95,8 @@ get_dns_tun(DnsTunIP) ->
 close_dns_tun(TunRef) when is_pid(TunRef) ->
   case whereis(?SERVER) of
     undefined ->
-      ?WARNING("mES IS DOWN");
+      ?WARNING("mES IS DOWN"),
+      ok;
     Pid ->
       tuncer:controlling_process(TunRef, Pid),
       gen_server:cast(?SERVER, {close_dns_tun, TunRef})
@@ -101,13 +108,20 @@ close_dns_tun(Data) ->
 -spec get_tun_in({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_tun_in(Iface_SvcId) ->
-  gen_server:call(?SERVER, {get_tun_in, Iface_SvcId}).
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN"),
+      undefined;
+    _ ->
+      gen_server:call(?SERVER, {get_tun_in, Iface_SvcId})
+  end.
 
 -spec close_tun_in({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
 close_tun_in({TunRef,_,_} = Data) when is_pid(TunRef) ->
   case whereis(?SERVER) of
     undefined ->
-      ?WARNING("mES IS DOWN");
+      ?WARNING("mES IS DOWN"),
+      ok;
     Pid ->
       tuncer:controlling_process(TunRef, Pid),
       gen_server:cast(?SERVER, {close_tun_in, Data})
@@ -119,7 +133,13 @@ close_tun_in(Data) ->
 -spec get_tun_out({IfaceName :: [string()], SvcId :: integer(), SvcIP :: pos_integer()}) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_tun_out(Iface_SvcId) ->
-  gen_server:call(?SERVER, {get_tun_out, Iface_SvcId}).
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN"),
+      undefined;
+    _ ->
+      gen_server:call(?SERVER, {get_tun_out, Iface_SvcId})
+  end.
 
 -spec close_tun_out({TunRef :: pid(), SvcId :: integer(), SvcIP :: pos_integer()}) -> ok.
 close_tun_out({TunRef,_,_} = Data) when is_pid(TunRef) ->
@@ -344,8 +364,17 @@ handle_cast({mES_start, NetPatterns}, State) ->
 
 handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("CONFIGURING Service Defenitions"),
-  {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
-  {ok, #{?SVC_DEF_LIST := NewSvcDefList, ?SVC_DEF_REV := NewRevision}, _} = jsone:try_decode(BinarySvcDefJsonData),
+  {NewSvcDefList, NewRevision} =
+    case filelib:is_file(?SVC_DEF_CFG_FILENAME) of
+      false ->
+        ?WARNING("THIS NO SERVICE DEFINITION CONFIG FILE:: " ?SVC_DEF_CFG_FILENAME),
+        evnt_mgr:send_response(?CONFIG_ERROR),
+        {[], undefined};
+      true ->
+        {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
+        {ok, #{?SVC_DEF_LIST := SvcDefs, ?SVC_DEF_REV := Rev}, _} = jsone:try_decode(BinarySvcDefJsonData),
+        {SvcDefs, Rev}
+    end,
   NewState =
     case Revision == NewRevision of
       true -> State;
