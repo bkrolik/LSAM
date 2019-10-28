@@ -204,8 +204,8 @@ init([]) ->
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}.
 
-handle_call({get_dns_tun, _DnsTunIP}, _From, #{?DNS_TUN_REF := undefined} = State) ->
-  ?NOTICE("get_dns_tun request: DNS TUN interface has not been ready yet"),
+handle_call(Request, _From, #{?DNS_TUN_REF := undefined} = State) ->
+  ?NOTICE("mES isn't ready, it got request:: ~p", [Request]),
   {reply, busy, State};
 
 handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_IP := DnsTunIP, ?DNS_TUN_REF := DnsTunRef} = State) ->
