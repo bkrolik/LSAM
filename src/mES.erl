@@ -176,7 +176,7 @@ init([]) ->
   ?INFO("mES SERVER IS STARTED"),
   DnsTunName = application:get_env(?APP, ?DNS_TUN_NAME, "dns_tun"),
   spawn(fun() ->
-      os:cmd("sysctl -w net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.all.forwarding=1")
+      os:cmd("sysctl -wq net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.all.forwarding=1")
     end),
   State = #{
     ?DNS_TUN_NAME => DnsTunName,
@@ -263,7 +263,7 @@ handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
         DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
         Text =
           "ip link set up txqueuelen 10000 dev in<TUNIF>; "
-          "sysctl -w net.ipv4.conf.in<TUNIF>.rp_filter=0; "
+          "sysctl -wq net.ipv4.conf.in<TUNIF>.rp_filter=0; "
           "iptables -t nat -A mES_TUN -o in<TUNIF> -j SNAT --to-source <TUNNEL_IP>; " % do SNAT to TUN ID for packages forwarded to TUN
           "iptables -t mangle -A mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
           "iptables -t mangle -A mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
@@ -314,10 +314,10 @@ handle_call({get_tun_out, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, State) ->
         TunnelIP = num_to_ip(SvcIP),
         Text =
           "ip link set up txqueuelen 10000 dev out<TUNIF>; "
-          "sysctl -w net.ipv4.conf.out<TUNIF>.rp_filter=0; "
-          "ip ru del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-          "ip ru del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
-          "ip ru add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; ",
+          "sysctl -wq net.ipv4.conf.out<TUNIF>.rp_filter=0; "
+          "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+          "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+          "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; ",
         Cmd = str_replace(Text, [
           {"<TUNNEL_IP>", TunnelIP},
           {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
@@ -612,7 +612,7 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName,
       {ok, Ref} ->
         Text =
           "ip link set up dev <DNS_TUN>; "
-          "sysctl -w net.ipv4.conf.<DNS_TUN>.rp_filter=0; "
+          "sysctl -wq net.ipv4.conf.<DNS_TUN>.rp_filter=0; "
 %%          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
           "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
           "ip route add default dev <DNS_TUN> table <DNS_TUN_MARK>; "
@@ -675,7 +675,7 @@ configure_dns_tun(#{?SVC_DEF_LIST := SvcDefList} = State) ->
 %%configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST := SvcDefList} = State) ->
 %%  TunRouting = [
 %%    "ip link set up dev <DNS_TUN>; "
-%%    "sysctl -w net.ipv4.conf.<DNS_TUN>.rp_filter=0; "
+%%    "sysctl -wq net.ipv4.conf.<DNS_TUN>.rp_filter=0; "
 %%%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
 %%    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
 %%    "ip route add default dev <DNS_TUN> table <DNS_TUN_MARK>; "
@@ -726,9 +726,9 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
     case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({out, SvcIP}) of
       false -> [];
       true ->
-        "ip ru del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-        "ip ru del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
-        "ip ru add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; "
+        "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+        "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+        "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; "
     end,
   Cmd = [
     str_replace([Text1, Text2], [
