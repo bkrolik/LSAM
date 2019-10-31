@@ -65,8 +65,8 @@ PRE_NAT_cust.pattern
 #-A POST_NAT_nV -o magic_box_in -j SNAT --to-source Special_K_address
 #-A POST_NAT_nV -d hosted_PBX_address -o IF1 -p udp -j ACCEPT
 #-A POST_NAT_nV -d hosted_PBX_address -o IF2 -p udp -j ACCEPT
--A POST_NAT_nV -i IF0 -o IF1 -j MASQUERADE
--A POST_NAT_nV -i IF0 -o IF2 -j MASQUERADE
+-A POST_NAT_nV -o IF1 -j MASQUERADE
+-A POST_NAT_nV -o IF2 -j MASQUERADE
 POST_NAT_nV.pattern
 POST_NAT_cust.pattern
 COMMIT
