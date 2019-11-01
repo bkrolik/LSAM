@@ -238,6 +238,8 @@
 -define(SVC_DEF_IP, <<"service_ip">>).
 -define(SVC_as_AOT, <<"tunnel_down_as_AOT">>).
 -define(SVC_OPT_PARAMS, <<"optional_parameters">>).
+-define(SVC_TYPE_NAME, <<"service_type_name">>).
+-define(PHONE, <<"mHV">>).
 -define(RT_RULES_SAVE, "rules.sav").
 -define(IPTABLES_SAVE, "iptables.sav").
 %% END mES module definitions

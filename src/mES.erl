@@ -243,7 +243,7 @@ handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_REF := DnsTu
   {reply, Reply, State#{?DNS_TUN_IP := DnsTunIP}};
 
 handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
-    #{?DNS_TUN_NAME := DnsTunName, ?NET_PATT := NetPatterns} = State) ->
+    #{?DNS_TUN_NAME := DnsTunName, ?NET_PATT := NetPatterns, ?SVC_DEF_LIST := SvcDefList} = State) ->
   ?INFO("get_tun_in request from:: ~p, SvcIP:: ~p}", [From, SvcIP]),
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunRef =
@@ -258,6 +258,8 @@ handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
   Reply =
     case tuncer:controlling_process(TunRef, Pid) of
       ok ->
+        DnsResolvedIPs = dns_mon_server:get_ips(SvcIP),
+        reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs),
         TunnelIP = num_to_ip(SvcIP),
         StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
         DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
@@ -283,7 +285,7 @@ handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
             {"<TBL>", RtTbl},
             {"<MARK>", Mark},
             {"<TUNIF>", TunIf}] ++ NetPatterns),
-          conntrack_flush(SvcIP)
+          conntrack_flush(DnsResolvedIPs)
         ],
         ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
         Res = os:cmd(Cmd),
@@ -408,7 +410,10 @@ handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST :=
   tuncer:destroy(TunRef),
   {noreply, State};
 
-handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}}, #{?DNS_TUN_NAME := DnsTunName} = State) ->
+handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}},
+    #{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
+  DnsResolvedIPs = dns_mon_server:get_ips(SvcIP),
+  reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs),
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunnelIP = num_to_ip(SvcIP),
   StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
@@ -430,7 +435,7 @@ handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}}, #{?DNS_TUN_NAME := DnsTunNa
       {"<TBL>", RtTbl},
       {"<MARK>", Mark},
       {"<TUNIF>", TunIf}]),
-    conntrack_flush(SvcIP)
+    conntrack_flush(DnsResolvedIPs)
   ],
   ?DEBUG("CLOSE_TUN_IN ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -767,7 +772,7 @@ num_to_ip(Num) ->
 build_filter() -> [].
 
 %--------------------------------------------------------------------
-conntrack_flush(SvcIP) ->
+conntrack_flush(SvcIP) when is_integer(SvcIP)->
   Conntrack =
     fun(IP) ->
       case inet:ntoa(IP) of
@@ -775,4 +780,25 @@ conntrack_flush(SvcIP) ->
         IpStr -> ["conntrack -D --orig-dst ", IpStr, " 2> /dev/null; "]
       end
     end,
-  lists:map(Conntrack, dns_mon_server:get_ips(SvcIP)).
+  lists:map(Conntrack, dns_mon_server:get_ips(SvcIP));
+
+conntrack_flush(DnsResolvedIPs) ->
+  Conntrack =
+    fun(IP) ->
+      case inet:ntoa(IP) of
+        {error,_} -> [];
+        IpStr -> ["conntrack -D --orig-dst ", IpStr, " 2> /dev/null; "]
+      end
+    end,
+  lists:map(Conntrack, DnsResolvedIPs).
+
+%--------------------------------------------------------------------
+reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs) ->
+  RebootPhone =
+    fun
+      (#{?SVC_DEF_IP := SvcIp, ?SVC_TYPE_NAME := ?PHONE}) when SvcIP == SvcIp->
+        sip_sniff_server:reboot(DnsResolvedIPs),
+        true;
+      (_) -> false
+    end,
+  lists:any(RebootPhone, SvcDefList).
