@@ -11,25 +11,6 @@
 %%% @doc Link state manager FSM
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%
-%%%       MODIFICATION HISTORY:
-%%%
-%%% Date         Change
-%%% -----------  ----------------------------
-%%% 09-Jul-2018  Initial version
-%%% 14-Aug-2018  Fixed an issue when link is up and it has no IP address.
-%%%              Added LTE timer interval
-%%% 21-Aug-2018  Removed periodical check if interface IP
-%%% 06-Sep-2018  Some cosmetic issues were fixed
-%%% 12-Oct-2018  When the pinger goes down and it has no peer, it should not delete default route
-%%% 15-Oct-2018  Added configurable ping echo wait timeout
-%%% 30-Oct-2018  GO UP and GO DOWN ping thresholds are now configurable
-%%% 13-Jan-2019  Fix-on-fix of the issue from 12-Oct-2018
-%%% 11-Mar-2019  Changes associated with getting rid of obsolete LSM config.
-%%% 10-Oct-2019  Removed deleting default routing in case of switchover
-%%% 15-Oct-2019  Added SCM2 notification via ZeroMQ about switchover events
-%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 -module(pinger).
 -author("rmikhailov").
@@ -54,6 +35,7 @@
   unknown/3,
   standby/3,
   recovering/3,
+  set_timer/3,
 %% OTP handlers
 %  handle_event/4,
   terminate/3,
@@ -128,7 +110,7 @@ init([#{?NAME := Interface, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
     ?ECHO_WAIT_INTERVAL => application:get_env(?APP, ?ECHO_WAIT_INTERVAL, ?ECHO_WAIT_MS)
   },
   gen_statem:cast(proc_name:pv(?MODULE, list_to_binary(Interface)), set_timer),
-  {ok, unknown, LoopData}.
+  {ok, set_timer, LoopData}.
 
 %%--------------------------------------------------------------------
 %% @private
@@ -182,25 +164,28 @@ callback_mode() ->
 
 %%% UNKNOWN - initial state
 %% set ping timer for the primary interface pinger
-unknown(cast, set_timer, #{?IS_PRIMARY := true, ?NAME := Interface, ?IFADDR1 := IP, ?INTERVAL := Interval} = LoopData) ->
+set_timer(enter, _OldState, LoopData) ->
+  {next_state, set_timer, LoopData};
+
+set_timer(cast, set_timer, #{?IS_PRIMARY := true, ?NAME := Interface, ?IFADDR1 := IP, ?INTERVAL := Interval} = LoopData) ->
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   case gen_icmp:open([], [{ip, IfIP}]) of
     {ok, Socket} ->
       ?INFO("Pinger:: ~p opened socket:: ~p, IP:: ~p, interval:: ~p", [Interface, Socket, IP, Interval]),
       {ok, TRef} = timer:send_interval(Interval, do_ping),
-      {keep_state, LoopData#{?SOCKET => Socket, ?TREF => TRef}};
+      {next_state, unknown, LoopData#{?SOCKET => Socket, ?TREF => TRef}};
     Reason ->
       ?ERROR("Interface:: ~p can not open gen_icmp socker, reason:: ~p", [Interface, Reason]),
       {stop, "*** ICMP socket was not opened ***"}
   end;
 
 %% set timer for the secondary interface pinger
-unknown(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := 0} = LoopData) ->
+set_timer(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := 0} = LoopData) ->
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   {next_state, standby, LoopData#{?SOCKET => undefined, ?TREF => undefined}};
 
-unknown(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl, ?NAME := Interface, ?IFADDR1 := IP} = LoopData) ->
+set_timer(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl, ?NAME := Interface, ?IFADDR1 := IP} = LoopData) ->
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   case gen_icmp:open([], [{ip, IfIP}]) of
@@ -213,6 +198,12 @@ unknown(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl,
       {stop, "*** ICMP socket was not opened ***"}
   end;
 
+set_timer(EventType, Event, #{?NAME := Interface} = _LoopData) ->
+  ?DEBUG("Pinger:: ~p posponed event:: {~p, ~p}", [Interface, EventType, Event]),
+  {keep_state_and_data, postpone}.
+
+%%--------------------------------------------------------------------
+%%% UNKNOWN - initial state for the primary pinger, and it's transitional state for
 unknown(cast, pang, #{?NAME := IF} = LoopData) ->
   ?INFO("Pinger:: ~p got PANG and goes DOWN", [IF]),
   mark_link_down(LoopData),
@@ -494,16 +485,14 @@ ping(Socket, Ip, Timeout) ->
   end.
 
 %%--------------------------------------------------------------------
-mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
-%%  , ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
-%%  route_up(IF, GwIP, Weight),
+mark_link_up(#{?PEER := undefined, ?COND_TRIGGER := FileName, ?NAME := IF, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+  route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
   send_status_to_scm2(IF, <<"up">>);
 
-mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMARY := IsPrimary}) ->
-%%, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
+mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMARY := IsPrimary, ?GATEWAY := GwIP, ?WEIGHT := Weight}) ->
   gen_statem:cast(Peer, ?PEER_UP),
-%%  route_up(IF, GwIP, Weight),
+  route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
   os:cmd(?CONNTRACK_FLUSH),
   send_switchover_to_scm2(IF, IsPrimary),
@@ -514,12 +503,11 @@ mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMAR
 mark_link_down(#{?PEER := undefined, ?NAME := IF}) ->
   send_status_to_scm2(IF, <<"down">>);
 
-mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF}) ->
-%%, ?GATEWAY := GwIP}) ->
+mark_link_down(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?GATEWAY := GwIP}) ->
   gen_statem:cast(Peer, ?PEER_DOWN),
   file:write_file(FileName, "0"),
+  route_down(GwIP),
   send_status_to_scm2(IF, <<"down">>).
-%%  route_down(GwIP).
 
 %%--------------------------------------------------------------------
 send_status_to_scm2(IF, Status) ->
@@ -547,15 +535,12 @@ respond_iface_state_to_scm2(IF, IsPrimary, JsonBinData) ->
     ])
   ).
 
-%%route_up(_, undefined, _) -> ok;
-%%route_up(IF, GwIP, Weight) ->
-%%%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF++" metric "++Weight).
-%%  os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, ";",  ?CONNTRACK_FLUSH]).
-%%%%  os:cmd("ip route add default scope global via "++GwIP++" dev "++IF).
-%%
-%%route_down(undefined) -> ok;
-%%route_down(GwIP) ->
-%%  os:cmd(["ip route del default via ", GwIP]).
-%%%%  os:cmd("ip route del default via "++GwIP++";" ++ ?CONNTRACK_FLUSH).
+route_up(_, undefined, _) -> ok;
+route_up(IF, GwIP, Weight) ->
+  os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, ";",  ?CONNTRACK_FLUSH]).
+
+route_down(undefined) -> ok;
+route_down(GwIP) ->
+  os:cmd(["ip route del default via ", GwIP]).
 
 %%--------------------------------------------------------------------

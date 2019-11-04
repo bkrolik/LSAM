@@ -29,27 +29,6 @@
 ###  IP2_BLOCK.pattern
 ###
 ###############################################################################
-###
-###       MODIFICATION HISTORY:
-###
-### Date         Change
-### -----------  ----------------------------
-### 09-Jul-2018  Initial version
-### 29-Aug-2018  Added rules for ICMP pings
-### 12-Sep-2018  Changed patterns format. SSH port number replaced by "ssh"
-### 17-Sep-2018  Added port forwarding for ports in range 0:49151
-###              Changed EMS/SCM and SNMP ports numbers
-### 02-Oct-2018  CFWALL was replaced by Special_K_address
-### 30-Oct-2018  Added SNAT for magic_box_in TUN interface
-### 13-Nov-2018  The rules are divided into nVE persistent and cust rules
-### 22-Jan-2019  Redesigned with new patterns and user tables
-### 28-Jan-2019  Replaced rules for SSH and ICMP ECHO REQUEST with SSH.pattern and PING_STEALTH.pattern
-### 08-Feb-2019  Removed forwarding rules for established connections to make firewall levels feature
-### 13-Feb-2019  Fix on introduced issue: added forwarding rule for magic_box_out iface
-### 01-Jun-2019  Mangle table extended with support of Port Forwarding firewall feature
-### 07-Jun-2019  Added nVE SSH, SCM, DNS ports to nat PREROUTING to avoid forwarding them in case of wildcard port forwarding
-###
-###############################################################################
 
 *raw
 :PREROUTING ACCEPT
@@ -84,8 +63,8 @@ PRE_NAT_nV.pattern
 PRE_NAT_cust.pattern
 
 #-A POST_NAT_nV -o magic_box_in -j SNAT --to-source Special_K_address
--A POST_NAT_nV -d hosted_PBX_address -o IF1 -p udp -j ACCEPT
--A POST_NAT_nV -d hosted_PBX_address -o IF2 -p udp -j ACCEPT
+#-A POST_NAT_nV -d hosted_PBX_address -o IF1 -p udp -j ACCEPT
+#-A POST_NAT_nV -d hosted_PBX_address -o IF2 -p udp -j ACCEPT
 -A POST_NAT_nV -o IF1 -j MASQUERADE
 -A POST_NAT_nV -o IF2 -j MASQUERADE
 POST_NAT_nV.pattern
@@ -121,19 +100,19 @@ COMMIT
 -A PREROUTING -m mark ! --mark 0 -j CONNMARK --save-mark
 #-A POSTROUTING -j POST_MANGLE_nV
 #-A POSTROUTING -j POST_MANGLE_cust
--A OUTPUT -j CONNMARK --restore-mark
--A OUTPUT -m mark ! --mark 0 -j ACCEPT
+#-A OUTPUT -j CONNMARK --restore-mark
+#-A OUTPUT -m mark ! --mark 0 -j ACCEPT
 -A OUTPUT -j OUT_MANGLE_nV
 -A OUTPUT -j OUT_MANGLE_cust
--A OUTPUT -m mark ! --mark 0 -j CONNMARK --save-mark
+#-A OUTPUT -m mark ! --mark 0 -j CONNMARK --save-mark
 
 -A PRE_MANGLE_nV -i IF0 -m condition --condition "IF1_up" -j MARK --set-mark MARK1
 -A PRE_MANGLE_nV -i IF0 -m condition --condition "IF2_up" -j MARK --set-mark MARK2
 
 PRE_MANGLE_cust.pattern
 
--A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF1_up" -j MARK --set-mark MARK1
--A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF2_up" -j MARK --set-mark MARK2
+#-A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF1_up" -j MARK --set-mark MARK1
+#-A OUT_MANGLE_nV ! -o IF0 -m condition --condition "IF2_up" -j MARK --set-mark MARK2
 -A OUT_MANGLE_nV -o IF1 -p icmp -j MARK --set-mark MARK1
 -A OUT_MANGLE_nV -o IF2 -p icmp -j MARK --set-mark MARK2
 COMMIT

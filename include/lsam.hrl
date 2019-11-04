@@ -76,6 +76,7 @@
 -define(PINGER_SPEC, pinger_spec).
 -define(IP_WAIT_INTERVAL, ip_wait_interval).  % timeout between attempts of getting interface IP or gateway IP
 -define(IP_WAIT_PERIOD,  ip_wait_period).     % number of attempts
+-define(NET_PATT, netPatterns). % map key of a list of network patterns like {"IF0", "lan0"}
 
 -define(CONF_PATH, "/mnt/config/current/scm/").
 -ifdef(TEST).
@@ -237,6 +238,8 @@
 -define(SVC_DEF_IP, <<"service_ip">>).
 -define(SVC_as_AOT, <<"tunnel_down_as_AOT">>).
 -define(SVC_OPT_PARAMS, <<"optional_parameters">>).
+-define(SVC_TYPE_NAME, <<"service_type_name">>).
+-define(PHONE, <<"mHV">>).
 -define(RT_RULES_SAVE, "rules.sav").
 -define(IPTABLES_SAVE, "iptables.sav").
 %% END mES module definitions
