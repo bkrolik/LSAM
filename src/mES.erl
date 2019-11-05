@@ -258,7 +258,7 @@ handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
   Reply =
     case tuncer:controlling_process(TunRef, Pid) of
       ok ->
-        DnsResolvedIPs = dns_mon_server:get_ips(SvcIP),
+        IPs2Flush = {DnsResolvedIPs,_} = dns_mon_server:get_ips(SvcIP),
         reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs),
         TunnelIP = num_to_ip(SvcIP),
         StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
@@ -285,7 +285,7 @@ handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
             {"<TBL>", RtTbl},
             {"<MARK>", Mark},
             {"<TUNIF>", TunIf}] ++ NetPatterns),
-          conntrack_flush(DnsResolvedIPs)
+          conntrack_flush(IPs2Flush)
         ],
         ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
         Res = os:cmd(Cmd),
@@ -412,7 +412,7 @@ handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST :=
 
 handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}},
     #{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
-  DnsResolvedIPs = dns_mon_server:get_ips(SvcIP),
+  IPs2Flush = {DnsResolvedIPs,_} = dns_mon_server:get_ips(SvcIP),
   reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs),
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunnelIP = num_to_ip(SvcIP),
@@ -435,7 +435,7 @@ handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}},
       {"<TBL>", RtTbl},
       {"<MARK>", Mark},
       {"<TUNIF>", TunIf}]),
-    conntrack_flush(DnsResolvedIPs)
+    conntrack_flush(IPs2Flush)
   ],
   ?DEBUG("CLOSE_TUN_IN ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -773,32 +773,34 @@ build_filter() -> [].
 
 %--------------------------------------------------------------------
 conntrack_flush(SvcIP) when is_integer(SvcIP)->
-  Conntrack =
-    fun(IP) ->
-      case inet:ntoa(IP) of
-        {error,_} -> [];
-        IpStr -> ["conntrack -D --orig-dst ", IpStr, " 2> /dev/null; "]
-      end
-    end,
-  lists:map(Conntrack, dns_mon_server:get_ips(SvcIP));
+  {DnsResolvedIPs, Subnets} = dns_mon_server:get_ips(SvcIP),
+  case Subnets of
+    [] -> lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end, DnsResolvedIPs);
+    _ -> ?CONNTRACK_FLUSH
+  end;
 
-conntrack_flush(DnsResolvedIPs) ->
-  Conntrack =
-    fun(IP) ->
-      case inet:ntoa(IP) of
-        {error,_} -> [];
-        IpStr -> ["conntrack -D --orig-dst ", IpStr, " 2> /dev/null; "]
-      end
-    end,
-  lists:map(Conntrack, DnsResolvedIPs).
+conntrack_flush({DnsResolvedIPs, Subnets}) ->
+  case Subnets of
+    [] -> lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end, DnsResolvedIPs);
+    _ -> ?CONNTRACK_FLUSH
+  end.
 
 %--------------------------------------------------------------------
 reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs) ->
+  IP2Str =
+    fun(IP) ->
+      case inet:ntoa(IP) of
+        {error,_} -> [];
+        IpStr -> IpStr
+      end
+    end,
   RebootPhone =
     fun
       (#{?SVC_DEF_IP := SvcIp, ?SVC_TYPE_NAME := ?PHONE}) when SvcIP == SvcIp->
-        sip_sniff_server:reboot(DnsResolvedIPs),
+        sip_sniff_server:reboot(lists:map(IP2Str, DnsResolvedIPs)),
         true;
       (_) -> false
     end,
   lists:any(RebootPhone, SvcDefList).
+
+%--------------------------------------------------------------------
