@@ -584,7 +584,7 @@ block_svc_as_AOT([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := tr
   IpSet = integer_to_list(SvcIP),
   IpsetCmd = [
     "ipset create -exist d", IpSet, " hash:ip; "  % create ipset tables that are used in iptables
-    "ipset create -exist s", IpSet, " hash:ip; "
+    "ipset create -exist s", IpSet, " hash:net; "
   ],
   os:cmd(IpsetCmd),
   block_svc_as_AOT(Tail);
@@ -595,7 +595,7 @@ block_svc_as_AOT([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := fa
   DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
   Text =
     "ipset create -exist d<IPSET> hash:ip; "  % create ipset tables that are used in iptables
-    "ipset create -exist s<IPSET> hash:ip; "
+    "ipset create -exist s<IPSET> hash:net; "
     "iptables -t filter -A mES_TUN -i lan0 -o wan+ <STAT_FLTR> -j REJECT --reject-with icmp-admin-prohibited; "
     "iptables -t filter -A mES_TUN -i lan0 -o wan+ <DYN_FLTR> -j REJECT --reject-with icmp-admin-prohibited; ",
   Cmd = str_replace(Text, [
