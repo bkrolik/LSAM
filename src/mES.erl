@@ -544,7 +544,9 @@ del_old_svc_def([OldSvcDef | Tail], NewSvcDefList, DnsTunName) ->
   end.
 
 %--------------------------------------------------------------------
-del_svc_def_rules(#{?SVC_DEF_IP := SvcIP}, DnsTunName) ->
+del_svc_def_rules(#{?SVC_DEF_IP := SvcIP} = SvcDef, DnsTunName) ->
+  {DnsResolvedIPs,_} = dns_mon_server:get_ips(SvcIP),
+  reboot_phones([SvcDef], SvcIP, DnsResolvedIPs),
   IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
   TunnelIP = num_to_ip(SvcIP),
   StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
@@ -787,17 +789,10 @@ conntrack_flush({DnsResolvedIPs, Subnets}) ->
 
 %--------------------------------------------------------------------
 reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs) ->
-  IP2Str =
-    fun(IP) ->
-      case inet:ntoa(IP) of
-        {error,_} -> [];
-        IpStr -> IpStr
-      end
-    end,
   RebootPhone =
     fun
       (#{?SVC_DEF_IP := SvcIp, ?SVC_TYPE_NAME := ?PHONE}) when SvcIP == SvcIp->
-        sip_sniff_server:reboot(lists:map(IP2Str, DnsResolvedIPs)),
+        sip_sniff_server:reboot(DnsResolvedIPs),
         true;
       (_) -> false
     end,
