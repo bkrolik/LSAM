@@ -242,99 +242,111 @@ handle_call({get_dns_tun, DnsTunIP}, {Pid, _Tag} = From, #{?DNS_TUN_REF := DnsTu
     end,
   {reply, Reply, State#{?DNS_TUN_IP := DnsTunIP}};
 
-handle_call({get_tun_in, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From,
+handle_call({get_tun_in, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From,
     #{?DNS_TUN_NAME := DnsTunName, ?NET_PATT := NetPatterns, ?SVC_DEF_LIST := SvcDefList} = State) ->
   ?INFO("get_tun_in request from:: ~p, SvcIP:: ~p}", [From, SvcIP]),
-  IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
-  TunRef =
-    case tuncer:create("in"++TunIf, [tun, no_pi, {active, false}]) of
-      {ok, Ref} ->
-        ?INFO("TUN In interface:: ~p is created", [SvcIP]),
-        Ref;
-      Error1 ->
-        ?WARNING("can't create TUN In interface:: ~p error:: ~p", [SvcIP, Error1]),
-        undefined
-    end,
-  Reply =
-    case tuncer:controlling_process(TunRef, Pid) of
-      ok ->
-        IPs2Flush = {DnsResolvedIPs,_} = dns_mon_server:get_ips(SvcIP),
-        reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs),
-        TunnelIP = num_to_ip(SvcIP),
-        StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
-        DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
-        Text =
-          "ip link set up txqueuelen 10000 dev in<TUNIF>; "
-          "sysctl -wq net.ipv4.conf.in<TUNIF>.rp_filter=0; "
-          "iptables -t nat -A mES_TUN -o in<TUNIF> -j SNAT --to-source <TUNNEL_IP>; " % do SNAT to TUN ID for packages forwarded to TUN
-          "iptables -t mangle -A mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
-          "iptables -t mangle -A mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
-          "ip route add default dev in<TUNIF> table <TBL>; "
-          "ip route add SUBNET0/NETMASK0 dev IF0 src IP0 table <TBL>; "
-          "ip route add SUBNET1/NETMASK1 dev IF1 src IP1 table <TBL>; "
-          "ip route add SUBNET2/NETMASK2 dev IF2 src IP2 table <TBL>; "
-          "ip rule add from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
-          "ip rule add fwmark <MARK> lookup <TBL>; ",
-        Cmd = [
-          str_replace(Text, [
-            {"<STAT_FLTR>", StaticFltr},
-            {"<DYN_FLTR>", DynFltr},
-            {"<IPSET>", IpSet},
-            {"<TUNNEL_IP>", TunnelIP},
-            {"<DNS_TUN>", DnsTunName},
-            {"<TBL>", RtTbl},
-            {"<MARK>", Mark},
-            {"<TUNIF>", TunIf}] ++ NetPatterns),
-          conntrack_flush(IPs2Flush)
-        ],
-        ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
-        Res = os:cmd(Cmd),
-        ?INFO("get_tun_in request routing result:: ~p", [Res]),
-        ?INFO("TUN In interface:: ~p is handouted to:: ~p", [SvcIP, From]),
-        {ok, TunRef};
-      Error2 ->
-        ?WARNING("can't handout TUN IN interface:: ~p to:: ~p", [SvcIP, From]),
-        {error, Error2}
-    end,
-  {reply, Reply, State};
+  case is_svc_def(SvcId, SvcDefList) of
+    true ->
+      IpSet = Mark = RtTbl = TunIf = integer_to_list(SvcIP),
+      TunRef =
+        case tuncer:create("in" ++ TunIf, [tun, no_pi, {active, false}]) of
+          {ok, Ref} ->
+            ?INFO("TUN In interface:: ~p is created", [SvcIP]),
+            Ref;
+          Error1 ->
+            ?WARNING("can't create TUN In interface:: ~p error:: ~p", [SvcIP, Error1]),
+            undefined
+        end,
+      Reply =
+        case tuncer:controlling_process(TunRef, Pid) of
+          ok ->
+            IPs2Flush = {DnsResolvedIPs, _} = dns_mon_server:get_ips(SvcIP),
+            reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs),
+            TunnelIP = num_to_ip(SvcIP),
+            StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
+            DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
+            Text =
+              "ip link set up txqueuelen 10000 dev in<TUNIF>; "
+              "sysctl -wq net.ipv4.conf.in<TUNIF>.rp_filter=0; "
+              "iptables -t nat -A mES_TUN -o in<TUNIF> -j SNAT --to-source <TUNNEL_IP>; " % do SNAT to TUN ID for packages forwarded to TUN
+              "iptables -t mangle -A mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
+              "iptables -t mangle -A mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
+              "ip route add default dev in<TUNIF> table <TBL>; "
+              "ip route add SUBNET0/NETMASK0 dev IF0 src IP0 table <TBL>; "
+              "ip route add SUBNET1/NETMASK1 dev IF1 src IP1 table <TBL>; "
+              "ip route add SUBNET2/NETMASK2 dev IF2 src IP2 table <TBL>; "
+              "ip rule add from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
+              "ip rule add fwmark <MARK> lookup <TBL>; ",
+            Cmd = [
+              str_replace(Text, [
+                {"<STAT_FLTR>", StaticFltr},
+                {"<DYN_FLTR>", DynFltr},
+                {"<IPSET>", IpSet},
+                {"<TUNNEL_IP>", TunnelIP},
+                {"<DNS_TUN>", DnsTunName},
+                {"<TBL>", RtTbl},
+                {"<MARK>", Mark},
+                {"<TUNIF>", TunIf}] ++ NetPatterns),
+              conntrack_flush(IPs2Flush)
+            ],
+            ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
+            Res = os:cmd(Cmd),
+            ?INFO("get_tun_in request routing result:: ~p", [Res]),
+            ?INFO("TUN In interface:: ~p is handouted to:: ~p", [SvcIP, From]),
+            {ok, TunRef};
+          Error2 ->
+            ?WARNING("can't handout TUN IN interface:: ~p to:: ~p", [SvcIP, From]),
+            {error, Error2}
+        end,
+      {reply, Reply, State};
+    false ->
+      ?WARNING("SvcDef isn't found:: ~p", [SvcIP]),
+      {reply, {error, "SvcDef isn't found"}, State}
+  end;
 
-handle_call({get_tun_out, {[_IF], _SvcId, SvcIP}}, {Pid, _Tag} = From, State) ->
+handle_call({get_tun_out, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From, #{?SVC_DEF_LIST := SvcDefList} = State) ->
   ?INFO("get_tun_out request from:: ~p, SvcIP:: ~p}", [From, SvcIP]),
-  TunIf = integer_to_list(SvcIP),
-  TunRef =
-    case tuncer:create("out"++TunIf, [tun, no_pi, {active, false}]) of
-      {ok, Ref} ->
-        ?INFO("TUN Out interface:: ~p is created", [SvcIP]),
-        Ref;
-      Error1 ->
-        ?WARNING("can't create TUN Out interface:: ~p error:: ~p", [SvcIP, Error1]),
-        undefined
-    end,
-  Reply =
-    case tuncer:controlling_process(TunRef, Pid) of
-      ok ->
-        TunnelIP = num_to_ip(SvcIP),
-        Text =
-          "ip link set up txqueuelen 10000 dev out<TUNIF>; "
-          "sysctl -wq net.ipv4.conf.out<TUNIF>.rp_filter=0; "
-          "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-          "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
-          "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; ",
-        Cmd = str_replace(Text, [
-          {"<TUNNEL_IP>", TunnelIP},
-          {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
-          {"<TUNIF>", TunIf}
-        ]),
-        ?DEBUG("GET_TUN_OUT ROUTING CMD:: ~s", [Cmd]),
-        Res = os:cmd(Cmd),
-        ?INFO("get_tun_out request routing result:: ~s", [Res]),
-        ?INFO("TUN Out interface:: ~p is handouted to:: ~p", [SvcIP, From]),
-        {ok, TunRef};
-      Error2 ->
-        ?WARNING("can't handout TUN Out interface:: ~p to:: ~p", [SvcIP, From]),
-        {error, Error2}
-    end,
-  {reply, Reply, State};
+  case is_svc_def(SvcId, SvcDefList) of
+    true ->
+      TunIf = integer_to_list(SvcIP),
+      TunRef =
+        case tuncer:create("out" ++ TunIf, [tun, no_pi, {active, false}]) of
+          {ok, Ref} ->
+            ?INFO("TUN Out interface:: ~p is created", [SvcIP]),
+            Ref;
+          Error1 ->
+            ?WARNING("can't create TUN Out interface:: ~p error:: ~p", [SvcIP, Error1]),
+            undefined
+        end,
+      Reply =
+        case tuncer:controlling_process(TunRef, Pid) of
+          ok ->
+            TunnelIP = num_to_ip(SvcIP),
+            Text =
+              "ip link set up txqueuelen 10000 dev out<TUNIF>; "
+              "sysctl -wq net.ipv4.conf.out<TUNIF>.rp_filter=0; "
+              "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+              "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+              "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; ",
+            Cmd = str_replace(Text, [
+              {"<TUNNEL_IP>", TunnelIP},
+              {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
+              {"<TUNIF>", TunIf}
+            ]),
+            ?DEBUG("GET_TUN_OUT ROUTING CMD:: ~s", [Cmd]),
+            Res = os:cmd(Cmd),
+            ?INFO("get_tun_out request routing result:: ~s", [Res]),
+            ?INFO("TUN Out interface:: ~p is handouted to:: ~p", [SvcIP, From]),
+            {ok, TunRef};
+          Error2 ->
+            ?WARNING("can't handout TUN Out interface:: ~p to:: ~p", [SvcIP, From]),
+            {error, Error2}
+        end,
+      {reply, Reply, State};
+    false ->
+      ?WARNING("SvcDef isn't found:: ~p", [SvcIP]),
+      {reply, {error, "SvcDef isn't found"}, State}
+  end;
 
 handle_call(Request, From, State) ->
   ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p, STATE:: ~p", [Request, From, State]),
