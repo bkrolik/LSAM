@@ -410,6 +410,17 @@ handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST :=
   tuncer:destroy(TunRef),
   {noreply, State};
 
+%%#######################################################
+handle_cast({close_tun_in, {_TunRef, _SvcId, SvcIP}}, State) ->
+  ?INFO(">>> IGNORING REQUEST to CLOSE TUN IN interfase:: in~s >>>", [SvcIP]),
+  {noreply, State};
+
+handle_cast({close_tun_out, {_TunRef, _SvcId, SvcIP}}, State) ->
+  ?INFO("<<< IGNORING REQUEST to CLOSE TUN OUT interfase:: out~s <<<", [SvcIP]),
+  {noreply, State};
+
+%%#######################################################
+
 handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}},
     #{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = State) ->
   IPs2Flush = {DnsResolvedIPs,_} = dns_mon_server:get_ips(SvcIP),
