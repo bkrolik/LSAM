@@ -519,6 +519,7 @@ terminate(_Reason, _State) ->
 %%    "ip rule flush; ip rule restore < ", filename:join([PrivPath, ?RT_RULES_SAVE]), "; "
 %%    "iptables-restore ", filename:join([PrivPath, ?IPTABLES_SAVE]), "; "
 %%  ]),
+  os:cmd("ipset destroy"),
   ok.
 
 %%--------------------------------------------------------------------
