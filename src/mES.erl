@@ -573,7 +573,8 @@ del_svc_def_rules(#{?SVC_DEF_IP := SvcIP} = SvcDef, DnsTunName) ->
     "iptables -t mangle -D mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
     "iptables -t mangle -D mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
     "iptables -t filter -D mES_TUN -i lan0 -o wan+ <STAT_FLTR> -j REJECT --reject-with icmp-admin-prohibited; "
-    "iptables -t filter -D mES_TUN -i lan0 -o wan+ <DYN_FLTR> -j REJECT --reject-with icmp-admin-prohibited; ",
+    "iptables -t filter -D mES_TUN -i lan0 -o wan+ <DYN_FLTR> -j REJECT --reject-with icmp-admin-prohibited; "
+    "ipset destroy s<IPSET>; ipset destroy d<IPSET>; ",
   Cmd = [
     str_replace(Text, [
       {"<STAT_FLTR>", StaticFltr},
