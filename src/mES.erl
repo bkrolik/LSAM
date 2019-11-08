@@ -35,7 +35,9 @@
   close_tun_in/1,
 
   get_tun_out/1,
-  close_tun_out/1
+  close_tun_out/1,
+
+  conntrack_flush_AOT/0
 ]).
 
 %% gen_server callbacks
@@ -152,6 +154,16 @@ close_tun_out({TunRef,_,_} = Data) when is_pid(TunRef) ->
   end;
 close_tun_out(Data) ->
   ?WARNING("WRONG ARGUMENTS:: ~p", [Data]).
+
+%%--------------------------------------------------------------------
+conntrack_flush_AOT() ->
+  case whereis(?SERVER) of
+    undefined ->
+      ?WARNING("mES IS DOWN"),
+      ?CONNTRACK_FLUSH;
+    _Pid ->
+      gen_server:call(?SERVER, conntrack_flush_AOT)
+  end.
 
 %%%===================================================================
 %%% gen_server callbacks
@@ -287,7 +299,7 @@ handle_call({get_tun_in, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From,
                 {"<TBL>", RtTbl},
                 {"<MARK>", Mark},
                 {"<TUNIF>", TunIf}] ++ NetPatterns),
-              conntrack_flush(IPs2Flush)
+              conntrack_flush__TUN(IPs2Flush)
             ],
             ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
             Res = os:cmd(Cmd),
@@ -347,6 +359,11 @@ handle_call({get_tun_out, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From, #{?SVC_DEF
       ?WARNING("SvcDef isn't found:: ~p", [SvcIP]),
       {reply, {error, "SvcDef isn't found"}, State}
   end;
+
+handle_call(conntrack_flush_AOT, _From, #{?SVC_DEF_LIST := SvcDefList} = State) ->
+  ?INFO("GOT conntrack_flush_AOT request"),
+  Reply = lists:map(fun conntrack_flush__AOT/1, SvcDefList),
+  {reply, Reply, State};
 
 handle_call(Request, From, State) ->
   ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p, STATE:: ~p", [Request, From, State]),
@@ -447,7 +464,7 @@ handle_cast({close_tun_in, {TunRef, _SvcId, SvcIP}},
       {"<TBL>", RtTbl},
       {"<MARK>", Mark},
       {"<TUNIF>", TunIf}]),
-    conntrack_flush(IPs2Flush)
+    conntrack_flush__TUN(IPs2Flush)
   ],
   ?DEBUG("CLOSE_TUN_IN ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -587,7 +604,7 @@ del_svc_def_rules(#{?SVC_DEF_IP := SvcIP} = SvcDef, DnsTunName) ->
       {"<TBL>", RtTbl},
       {"<MARK>", Mark},
       {"<TUNIF>", TunIf}]),
-    conntrack_flush(SvcIP)
+    conntrack_flush__TUN(SvcIP)
     ],
   ?DEBUG("ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -712,7 +729,7 @@ configure_dns_tun(#{?SVC_DEF_LIST := SvcDefList} = State) ->
 fwd_svc_dns(_,[]) -> [];
 fwd_svc_dns(Action, [#{?SVC_DEF_IP := SvcIP} | Tail]) ->
   TunnelIP = num_to_ip(SvcIP),
-  [fwd_svc_dns_rules(Action, TunnelIP, ?DNS_TUN_MARK) ++ conntrack_flush(SvcIP) | fwd_svc_dns(Action, Tail)].
+  [fwd_svc_dns_rules(Action, TunnelIP, ?DNS_TUN_MARK) ++ conntrack_flush__TUN(SvcIP) | fwd_svc_dns(Action, Tail)].
 
 fwd_svc_dns_rules(Action, TunnelIP, DnsTunMark) ->
   Text =
@@ -762,7 +779,7 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
       {"<TBL>", RtTbl},
       {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
       {"<DNS_TUN>", DnsTunName}]),
-    conntrack_flush(SvcIP)
+    conntrack_flush__TUN(SvcIP)
   ],
   ?DEBUG("ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -788,18 +805,40 @@ num_to_ip(Num) ->
 build_filter() -> [].
 
 %--------------------------------------------------------------------
-conntrack_flush(SvcIP) when is_integer(SvcIP)->
-  {DnsResolvedIPs, Subnets} = dns_mon_server:get_ips(SvcIP),
-  case Subnets of
-    [] -> lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end, DnsResolvedIPs);
-    _ -> ?CONNTRACK_FLUSH
-  end;
+conntrack_flush__TUN({SvcDnsResolvedIPs, Subnets}) ->
+  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end,
+    SvcDnsResolvedIPs ++ filter_IPs_by_subnets(get_conntrack_IPs(), Subnets));
 
-conntrack_flush({DnsResolvedIPs, Subnets}) ->
-  case Subnets of
-    [] -> lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end, DnsResolvedIPs);
-    _ -> ?CONNTRACK_FLUSH
+conntrack_flush__TUN(SvcIP) when is_integer(SvcIP)->
+  {DnsResolvedIPs, Subnets} = dns_mon_server:get_ips(SvcIP),
+  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end,
+    DnsResolvedIPs ++ filter_IPs_by_subnets(get_conntrack_IPs(), Subnets)).
+
+%--------------------------------------------------------------------
+conntrack_flush__AOT(#{?SVC_DEF_IP := SvcIP}) ->
+  IpList = get_conntrack_IPs(),
+  TunneledIPs =
+    case aTunnel_sup:has_tun(SvcIP) of
+      true ->
+        {DnsResolvedIPs, Subnets} = dns_mon_server:get_ips(SvcIP),
+        DnsResolvedIPs ++ filter_IPs_by_subnets(Subnets, IpList);
+      false -> []
+    end,
+  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end, IpList -- TunneledIPs).
+
+%--------------------------------------------------------------------
+%% search for destination IP addr from original direction in 'conntrack -L' output
+get_conntrack_IPs() ->
+  CtList = os:cmd("conntrack -L"),
+  case re:run(CtList, "dst=([^ ]*).+", [global, {capture,[1], list}]) of
+    {match, IpList} ->
+      lists:map(fun([IP]) -> IP end, lists:usort(IpList));
+    _ -> []
   end.
+
+%% check if IPs belong to service subnets
+filter_IPs_by_subnets(IPList, Subnets) ->
+  lists:filter(fun(IP) -> erlutil:is_in_subnet(IP, Subnets) end, IPList).
 
 %--------------------------------------------------------------------
 reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs) ->
