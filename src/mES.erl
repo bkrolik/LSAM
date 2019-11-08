@@ -706,7 +706,7 @@ configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS
 
 %% It is scvdef reload
 configure_dns_tun(#{?SVC_DEF_LIST := SvcDefList} = State) ->
-  Res = os:cmd([fwd_svc_dns("add", SvcDefList), "conntrack -F"]),
+  Res = os:cmd(fwd_svc_dns("add", SvcDefList)),
   ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
   State.
 
