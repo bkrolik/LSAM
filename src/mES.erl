@@ -431,7 +431,7 @@ handle_cast({close_dns_tun, TunRef}, #{?DNS_TUN_IP := DnsTunIP, ?SVC_DEF_LIST :=
     str_replace(Text, [
       {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
       {"<DNS_TUN_IP>", DnsTunIP}]),
-    "conntrack -D -p udp --dport 53 2> /dev/null"
+    "conntrack -D -p udp --dport 53"
   ],
   ?DEBUG("CLOSE_DNS_TUN ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -663,7 +663,7 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName,
             {"<DNS_TUN>", DnsTunName},
             {"<DNS_TUN_MARK>", ?DNS_TUN_MARK}] ++ NetPatterns),
           fwd_svc_dns("add", SvcDefList),
-          "conntrack -D -p udp --dport 53 2> /dev/null"
+          "conntrack -D -p udp --dport 53"
         ],
         ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
         Res = os:cmd(Cmd),
@@ -696,7 +696,7 @@ configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS
       {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
       {"<DNS_TUN_IP>", DnsTunIP}]++ NetPatterns),
     fwd_svc_dns("add", SvcDefList),
-    "conntrack -D -p udp --dport 53 2> /dev/null"
+    "conntrack -D -p udp --dport 53"
   ],
   ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
   Res = os:cmd(Cmd),
@@ -806,12 +806,12 @@ build_filter() -> [].
 
 %--------------------------------------------------------------------
 conntrack_flush__TUN({SvcDnsResolvedIPs, Subnets}) ->
-  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end,
+  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, "; "] end,
     SvcDnsResolvedIPs ++ filter_IPs_by_subnets(get_conntrack_IPs(), Subnets));
 
 conntrack_flush__TUN(SvcIP) when is_integer(SvcIP)->
   {DnsResolvedIPs, Subnets} = dns_mon_server:get_ips(SvcIP),
-  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end,
+  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, "; "] end,
     DnsResolvedIPs ++ filter_IPs_by_subnets(get_conntrack_IPs(), Subnets)).
 
 %--------------------------------------------------------------------
@@ -824,7 +824,7 @@ conntrack_flush__AOT(#{?SVC_DEF_IP := SvcIP}) ->
         DnsResolvedIPs ++ filter_IPs_by_subnets(Subnets, IpList);
       false -> []
     end,
-  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, " 2> /dev/null; "] end, IpList -- TunneledIPs).
+  lists:map(fun(IP) -> ["conntrack -D --orig-dst ", IP, "; "] end, IpList -- TunneledIPs).
 
 %--------------------------------------------------------------------
 %% search for destination IP addr from original direction in 'conntrack -L' output
