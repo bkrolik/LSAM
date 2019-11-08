@@ -733,7 +733,7 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
   StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
   DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
   Text1 =
-    case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({in, SvcIP}) of
+    case aTunnel_sup:has_tun({in, SvcIP}) of
       false -> [];
       true ->
         "iptables -t nat -A mES_TUN -o in<TUNIF> -j SNAT --to-source <TUNNEL_IP>; " % do SNAT to TUN ID for packages forwarded to TUN
@@ -744,7 +744,7 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
         "ip rule add fwmark <MARK> lookup <TBL>; "
     end,
   Text2 =
-    case whereis(aTunnel_sup) =/= undefined andalso aTunnel_sup:has_tun({out, SvcIP}) of
+    case aTunnel_sup:has_tun({out, SvcIP}) of
       false -> [];
       true ->
         "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
