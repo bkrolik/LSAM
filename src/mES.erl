@@ -363,6 +363,7 @@ handle_call({get_tun_out, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From, #{?SVC_DEF
 handle_call(conntrack_flush_AOT, _From, #{?SVC_DEF_LIST := SvcDefList} = State) ->
   ?INFO("GOT conntrack_flush_AOT request"),
   Reply = lists:map(fun conntrack_flush__AOT/1, SvcDefList),
+  ?DEBUG("CONNTRACK_FLUSH_AOT:: ~p", [Reply]),
   {reply, Reply, State};
 
 handle_call(Request, From, State) ->
