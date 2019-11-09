@@ -825,7 +825,7 @@ conntrack_flush__TUN(SvcIP) when is_integer(SvcIP)->
 conntrack_flush__AOT(#{?SVC_DEF_IP := SvcIP}) ->
   IpList = get_conntrack_IPs(),
   TunneledIPs =
-    case aTunnel_sup:has_tun(SvcIP) of
+    case aTunnel_sup:has_tun({in, SvcIP}) of
       true ->
         {DnsResolvedIPs, Subnets} = dns_mon_server:get_ips(SvcIP),
         DnsResolvedIPs ++ filter_IPs_by_subnets(Subnets, IpList);
