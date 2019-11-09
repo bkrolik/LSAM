@@ -216,6 +216,18 @@ init([]) ->
   {stop, Reason :: term(), Reply :: term(), NewState :: state()} |
   {stop, Reason :: term(), NewState :: state()}.
 
+handle_call(conntrack_flush_AOT, _From, #{?SVC_DEF_LIST := []} = State) ->
+  ?INFO("GOT conntrack_flush_AOT request"),
+  Reply = "conntrack -F",
+  ?DEBUG("CONNTRACK_FLUSH_AOT:: ~p", [Reply]),
+  {reply, Reply, State};
+
+handle_call(conntrack_flush_AOT, _From, #{?SVC_DEF_LIST := SvcDefList} = State) ->
+  ?INFO("GOT conntrack_flush_AOT request"),
+  Reply = lists:map(fun conntrack_flush__AOT/1, SvcDefList),
+  ?DEBUG("CONNTRACK_FLUSH_AOT:: ~p", [Reply]),
+  {reply, Reply, State};
+
 handle_call(Request, _From, #{?DNS_TUN_REF := undefined} = State) ->
   ?NOTICE("mES isn't ready, it got request:: ~p", [Request]),
   {reply, busy, State};
@@ -359,12 +371,6 @@ handle_call({get_tun_out, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From, #{?SVC_DEF
       ?WARNING("SvcDef isn't found:: ~p", [SvcIP]),
       {reply, {error, "SvcDef isn't found"}, State}
   end;
-
-handle_call(conntrack_flush_AOT, _From, #{?SVC_DEF_LIST := SvcDefList} = State) ->
-  ?INFO("GOT conntrack_flush_AOT request"),
-  Reply = lists:map(fun conntrack_flush__AOT/1, SvcDefList),
-  ?DEBUG("CONNTRACK_FLUSH_AOT:: ~p", [Reply]),
-  {reply, Reply, State};
 
 handle_call(Request, From, State) ->
   ?WARNING("GOT UNEXPECTED REQUEST:: ~p, FROM:: ~p, STATE:: ~p", [Request, From, State]),
