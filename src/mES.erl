@@ -713,7 +713,9 @@ configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS
 
 %% It is scvdef reload
 configure_dns_tun(#{?SVC_DEF_LIST := SvcDefList} = State) ->
-  Res = os:cmd(fwd_svc_dns("add", SvcDefList)),
+  Cmd = fwd_svc_dns("add", SvcDefList),
+  Res = os:cmd(Cmd),
+  ?DEBUG("RESTORE DNS TUN ROUTING CMD:: ~s", [Cmd]),
   ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
   State.
 
