@@ -851,12 +851,12 @@ filter_IPs_by_subnets(IPList, Subnets) ->
 
 %--------------------------------------------------------------------
 reboot_phones(SvcDefList, SvcIP, DnsResolvedIPs) ->
-  ?INFO("REBOOT PHONES request"),
+  ?DEBUG("REBOOT PHONES request"),
   RebootPhone =
     fun
       (#{?SVC_DEF_IP := SvcIp, ?SVC_TYPE_NAME := ?PHONE}) when SvcIP == SvcIp->
         sip_sniff_server:reboot(DnsResolvedIPs),
-        ?INFO("REBOOT PHONES:: ~p", [DnsResolvedIPs]),
+        ?DEBUG("REBOOT PHONES:: ~p", [DnsResolvedIPs]),
         true;
       (_) -> false
     end,
