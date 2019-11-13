@@ -401,7 +401,7 @@ handle_cast({mES_start, NetPatterns}, State) ->
   {noreply, State#{?NET_PATT => NetPatterns}};
 
 handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
-  ?INFO("CONFIGURING Service Defenitions"),
+  ?INFO("CONFIGURING Service Definition"),
   {NewSvcDefList, NewRevision} =
     case filelib:is_file(?SVC_DEF_CFG_FILENAME) of
       false ->
