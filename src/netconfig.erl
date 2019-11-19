@@ -485,7 +485,11 @@ get_IfIP_GwIP([#{?TYPE := ?PUBLIC, ?MODE := ?STATIC, ?NAME := IF, ?GATEWAY := Gw
 
 get_IfIP_GwIP([#{?TYPE := ?PUBLIC, ?NAME := IF} = Hd | Tail], Acc, State) ->
   IfIPs = get_IfIP(IF, State),
-  GwIP = get_GwIP(IF, State),
+  GwIP =
+    case IfIPs of
+      #{?IFADDR1 := undefined} -> #{?GATEWAY => undefined};
+      _ -> get_GwIP(IF, State)
+    end,
   Ifaces = [maps:merge(Hd, maps:merge(IfIPs, GwIP)) | Acc],
   get_IfIP_GwIP(Tail, Ifaces, State);
 

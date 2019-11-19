@@ -73,7 +73,7 @@
 %% @end
 %%--------------------------------------------------------------------
 start_link(#{?NAME := Name} = Options) ->
-  gen_statem:start_link({local, proc_name:pv(?MODULE, list_to_binary(Name))}, ?MODULE, [Options], []).
+  gen_statem:start_link({local, proc_name:pv(?MODULE, Name)}, ?MODULE, [Options], []).
 
 %%%===================================================================
 %%% gen_statem callbacks
@@ -99,7 +99,7 @@ init([#{?NAME := Interface, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
   process_flag(trap_exit, true),
   ?INFO("Pinger:: ~p is started with options:: ~p", [Interface, Options]),
   File = [?IPTAB_TRIGGER_PREFIX, Interface, ?IPTAB_TRIGGER_SUFIX],
-  PeerName = proc_name:pv(?MODULE, list_to_binary(Peer)),
+  PeerName = proc_name:pv(?MODULE, Peer),
   LoopData = Options#{
     ?WEIGHT := integer_to_list(W),
     ?PEER := PeerName,     % peer pinger process name to send up/down events
@@ -109,7 +109,7 @@ init([#{?NAME := Interface, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
     ?COND_TRIGGER => File,  % file name of iptables condition match add-on trigger
     ?ECHO_WAIT_INTERVAL => application:get_env(?APP, ?ECHO_WAIT_INTERVAL, ?ECHO_WAIT_MS)
   },
-  gen_statem:cast(proc_name:pv(?MODULE, list_to_binary(Interface)), set_timer),
+  gen_statem:cast(proc_name:pv(?MODULE, Interface), set_timer),
   {ok, set_timer, LoopData}.
 
 %%--------------------------------------------------------------------
