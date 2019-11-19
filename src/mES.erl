@@ -415,7 +415,7 @@ handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, 
     end,
   NewState =
     case Revision == NewRevision of
-      true -> State;
+      true -> configure_dns_tun(State);
       false ->
         UpdSvcDefList = del_old_svc_def(SvcDefList, NewSvcDefList, DnsTunName),
         block_svc_as_AOT(UpdSvcDefList),
