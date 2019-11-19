@@ -11,13 +11,13 @@ case $reason in
             logger "Resarting LSAM due to DHCP parameter change on interface $interface"
             logger "Old params: $reason $interface $old_ip_address $old_subnet_mask $old_routers"
             logger "New params: $reason $interface $new_ip_address $new_subnet_mask $new_routers"
-            [ -p $PIPE_NAME ] $$ echo "DHCP $reason $interface $new_routers" > $PIPE_NAME &
+            [ -p $PIPE_NAME ] && echo "DHCP $reason $interface $new_routers" > $PIPE_NAME &
 #            HOME=/root /usr/local/lsam/bin/lsam eval "lsam_sup:restart({\"$reason\",\"$interface\",\"$new_routers\"})." &
         fi
     ;;
     BOUND)
         logger "Resarting LSAM due to DHCP parameter change on interface $interface"
-        [ -p $PIPE_NAME ] $$ echo "DHCP $reason $interface $new_routers" > $PIPE_NAME &
+        [ -p $PIPE_NAME ] && echo "DHCP $reason $interface $new_routers" > $PIPE_NAME &
 #        HOME=/root /usr/local/lsam/bin/lsam eval "lsam_sup:restart({\"$reason\",\"$interface\",\"$new_routers\"})." &
     ;;
 esac
