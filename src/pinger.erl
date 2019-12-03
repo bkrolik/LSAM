@@ -494,7 +494,7 @@ mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMAR
   gen_statem:cast(Peer, ?PEER_UP),
   route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
-  os:cmd(?CONNTRACK_FLUSH),
+%%  os:cmd(?CONNTRACK_FLUSH),
   send_switchover_to_scm2(IF, IsPrimary),
   send_status_to_scm2(IF, <<"up">>).
 
