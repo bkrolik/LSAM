@@ -494,7 +494,6 @@ mark_link_up(#{?PEER := Peer, ?COND_TRIGGER := FileName, ?NAME := IF, ?IS_PRIMAR
   gen_statem:cast(Peer, ?PEER_UP),
   route_up(IF, GwIP, Weight),
   file:write_file(FileName, "1"),
-%%  os:cmd(?CONNTRACK_FLUSH),
   send_switchover_to_scm2(IF, IsPrimary),
   send_status_to_scm2(IF, <<"up">>).
 
@@ -537,7 +536,7 @@ respond_iface_state_to_scm2(IF, IsPrimary, JsonBinData) ->
 
 route_up(_, undefined, _) -> ok;
 route_up(IF, GwIP, Weight) ->
-  Res = os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, "; "]), %,  mES:conntrack_flush_AOT()]),
+  Res = os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, "; ", mES:conntrack_flush_AOT()]),
   ?DEBUG("ROUTE_UP ROUTING RESULT:: ~p", [Res]).
 
 route_down(undefined) -> ok;

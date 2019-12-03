@@ -160,7 +160,7 @@ conntrack_flush_AOT() ->
   case whereis(?SERVER) of
     undefined ->
       ?WARNING("mES IS DOWN"),
-      ?CONNTRACK_FLUSH;
+      os:cmd(?CONNTRACK_FLUSH);
     _Pid ->
       gen_server:call(?SERVER, conntrack_flush_AOT)
   end.
