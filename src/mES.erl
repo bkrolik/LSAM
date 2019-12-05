@@ -843,7 +843,7 @@ get_conntrack_IPs() ->
     {match, IpList} ->
       lists:map(fun([IP]) -> IP end, lists:usort(IpList));
     _ -> []
-  end.
+  end -- ["127.0.0.1"].
 
 %% check if IPs belong to service subnets
 filter_IPs_by_subnets(IPList, Subnets) ->
