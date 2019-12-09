@@ -536,7 +536,7 @@ respond_iface_state_to_scm2(IF, IsPrimary, JsonBinData) ->
 
 route_up(_, undefined, _) -> ok;
 route_up(IF, GwIP, Weight) ->
-  Res = os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight, "; ", mES:conntrack_flush_AOT()]),
+  Res = os:cmd(["ip route add default scope global via ", GwIP, " dev ", IF, " metric ", Weight]),  % , "; ", mES:conntrack_flush_AOT()
   ?DEBUG("ROUTE_UP ROUTING RESULT:: ~p", [Res]).
 
 route_down(undefined) -> ok;
