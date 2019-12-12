@@ -839,7 +839,7 @@ conntrack_flush__AOT(#{?SVC_DEF_IP := SvcIP}) ->
 %% search for destination IP addr from original direction in 'conntrack -L' output
 get_conntrack_IPs() ->
   CtList = os:cmd("conntrack -L"),
-  case re:run(CtList, "dst=([^ ]*).+", [global, {capture,[1], list}]) of
+  case re:run(CtList, "dst=([[:digit:].]+).+dst=", [global, {capture,[1], list}]) of
     {match, IpList} ->
       lists:map(fun([IP]) -> IP end, lists:usort(IpList));
     _ -> []
