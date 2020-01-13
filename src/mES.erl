@@ -290,7 +290,7 @@ handle_call({get_tun_in, {[_IF], SvcId, SvcIP}}, {Pid, _Tag} = From,
             StaticFltr = ["-m set --match-set s<IPSET> dst", build_filter()],
             DynFltr = ["-m set --match-set d<IPSET> dst", build_filter()],
             Text =
-              "ip link set up txqueuelen 10000 dev in<TUNIF>; "
+              "ip link set up mtu 1440 txqueuelen 10000 dev in<TUNIF>; "
               "sysctl -wq net.ipv4.conf.in<TUNIF>.rp_filter=0; "
               "iptables -t nat -A mES_TUN -o in<TUNIF> -j SNAT --to-source <TUNNEL_IP>; " % do SNAT to TUN ID for packages forwarded to TUN
               "iptables -t mangle -A mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
