@@ -109,7 +109,6 @@ init([]) ->
   PipeInName = application:get_env(?APP, pipe_in_name, ?PIPE_IN_NAME),
   FifoOut = open_pipe(PipeOutName, undefined),
   FifoIn = open_pipe(PipeInName, undefined),
-  ahpp_consumer:subscribe(self(), [?NETCONFIG_RELOAD, ?SVC_DEF_RELOAD]),
   State = #{
     ?RESPONSE_TYPE => undefined,
     ?REVISION_ID => undefined,
@@ -244,10 +243,7 @@ handle_common(cast, {evnt_mgr_response, Res}, StateName,
 
 handle_common(cast, {evnt_mgr_response, Result}, StateName,
     #{?REVISION_ID := Rev, ?RESPONSE_TYPE := ResType} = State) ->
-  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p", [Result, StateName, Rev]),
-  ahpp_producer:send(
-    ResType,
-    jsone:encode([{?STATUS, list_to_binary(Result)}, {?REVISION_ID, Rev}])),
+  ?INFO("Got response:: ~p in state:: ~p request ID:: ~p response_type:: ~p", [Result, StateName, Rev, ResType]),
   {next_state, ready, State#{?REVISION_ID := undefined, ?RESPONSE_TYPE := undefined}};
 
 handle_common(EventType, Event, StateName, _State) ->
@@ -266,7 +262,6 @@ handle_common(EventType, Event, StateName, _State) ->
 %% @end
 %%--------------------------------------------------------------------
 terminate(_Reason, _StateName, #{?FIFO_IN := FifoIn, ?FIFO_OUT := FifoOut}) ->
-  ahpp_consumer:unsubscribe(self()),
   fifo_close(FifoIn),
   fifo_close(FifoOut),
   ok.
