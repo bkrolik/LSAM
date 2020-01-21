@@ -11,8 +11,7 @@
       gen_icmp,
       tunctl,
       jsone,
-      erlutil,
-      zeromq_api
+      erlutil
     ]},
     {mod, {lsam_app, []}},
     {env,[
