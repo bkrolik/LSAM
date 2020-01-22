@@ -276,9 +276,11 @@ read_file(FileName) ->
 %% The interfaces config file is created by NCM app (Network Configuration Manager) specially for LSAM
 -spec lsam_config(State :: state()) -> {ok, state()} | no_return().
 lsam_config(State) ->
-  {ok, BinaryLsamJsonData} = file:read_file(?LSAM_CFG_FILENAME),
+  LsamCfgFile = application:get_env(?APP, ?LSAM_CFG_FILENAME, "/mnt/config/current/scm/lsam.json"),
+  IfaceCfgFile = application:get_env(?APP, ?INTERFACES_CFG_FILENAME, "/mnt/config/current/scm/lsam-interfaces.json"),
+  {ok, BinaryLsamJsonData} = file:read_file(LsamCfgFile),
   {ok, Config, _} = jsone:try_decode(BinaryLsamJsonData),
-  {ok, BinaryLsamIfaceJsonData} = file:read_file(?INTERFACES_CFG_FILENAME),
+  {ok, BinaryLsamIfaceJsonData} = file:read_file(IfaceCfgFile),
   {ok, IfaceConfig, _} = jsone:try_decode(BinaryLsamIfaceJsonData),
   %% merge interfaces data from "lsam-interfaces.json"
   Ifaces = maps:get(?INTERFACES, Config),

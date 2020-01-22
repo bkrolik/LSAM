@@ -78,27 +78,27 @@
 -define(IP_WAIT_PERIOD,  ip_wait_period).     % number of attempts
 -define(NET_PATT, netPatterns). % map key of a list of network patterns like {"IF0", "lan0"}
 
--define(CONF_PATH, "/mnt/config/current/scm/").
--ifdef(TEST).
-  -define(LSAM_CFG_FILENAME,
-    fun() ->
-      {ok, Cwd} = file:get_cwd(),
-      Cwd ++ "/test/lsam.json"
-    end()).
-  -define(INTERFACES_CFG_FILENAME,
-    fun() ->
-      {ok, Cwd} = file:get_cwd(),
-      Cwd ++ "/test/lsam-interfaces.json"
-    end()).
-  -define(SVC_DEF_CFG_FILENAME,
-    fun() ->
-      {ok, Cwd} = file:get_cwd(),
-      Cwd ++ "/test/svcdef.json"
-    end()).
--else.
-  -define(LSAM_CFG_FILENAME, ?CONF_PATH ++ "lsam.json").
-  -define(INTERFACES_CFG_FILENAME, ?CONF_PATH ++ "lsam-interfaces.json").
--endif.
+%%-define(CONF_PATH, "/mnt/config/current/scm/").
+%%-ifdef(TEST).
+%%  -define(LSAM_CFG_FILENAME,
+%%    fun() ->
+%%      {ok, Cwd} = file:get_cwd(),
+%%      Cwd ++ "/test/lsam.json"
+%%    end()).
+%%  -define(INTERFACES_CFG_FILENAME,
+%%    fun() ->
+%%      {ok, Cwd} = file:get_cwd(),
+%%      Cwd ++ "/test/lsam-interfaces.json"
+%%    end()).
+%%  -define(SVC_DEF_CFG_FILENAME,
+%%    fun() ->
+%%      {ok, Cwd} = file:get_cwd(),
+%%      Cwd ++ "/test/svcdef.json"
+%%    end()).
+%%-else.
+  -define(LSAM_CFG_FILENAME, lsam_cfg_filename).
+  -define(INTERFACES_CFG_FILENAME, interfaces_cfg_filename).
+%%-endif.
 
 -define(ROUTING_TEMPLATE, "routing.tpl").
 -define(ROUTING_UPDATED,  "routing.upd").
@@ -226,7 +226,7 @@
 
 %%--------------------------------------------------------------------
 %% BEGIN mES module definitions
--define(SVC_DEF_CFG_FILENAME, ?CONF_PATH ++ "serviceDefinitions.json").
+-define(SVC_DEF_CFG_FILENAME, svc_def_cfg_filename).
 -define(DNS_TUN_NAME, dns_tun_name).
 -define(DNS_TUN_REF, dns_ref).
 -define(DNS_TUN_MONITOR, dns_mon).  % name of DNS monitor TUN interface owner

@@ -402,14 +402,15 @@ handle_cast({mES_start, NetPatterns}, State) ->
 
 handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("CONFIGURING Service Definition"),
+  SvcDefCfgFile = application:get_env(?APP, ?SVC_DEF_CFG_FILENAME, "/mnt/config/current/scm/lsam-interfaces.json"),
   {NewSvcDefList, NewRevision} =
-    case filelib:is_file(?SVC_DEF_CFG_FILENAME) of
+    case filelib:is_file(SvcDefCfgFile) of
       false ->
-        ?WARNING("THIS NO SERVICE DEFINITION CONFIG FILE:: " ?SVC_DEF_CFG_FILENAME),
+        ?WARNING(["THIS NO SERVICE DEFINITION CONFIG FILE:: ", SvcDefCfgFile]),
         evnt_mgr:send_response(?CONFIG_ERROR),
         {[], undefined};
       true ->
-        {ok, BinarySvcDefJsonData} = file:read_file(?SVC_DEF_CFG_FILENAME),
+        {ok, BinarySvcDefJsonData} = file:read_file(SvcDefCfgFile),
         {ok, #{?SVC_DEF_LIST := SvcDefs, ?SVC_DEF_REV := Rev}, _} = jsone:try_decode(BinarySvcDefJsonData),
         {SvcDefs, Rev}
     end,
