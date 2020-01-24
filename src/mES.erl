@@ -402,15 +402,17 @@ handle_cast({mES_start, NetPatterns}, State) ->
 
 handle_cast(mES_start, #{?SVC_DEF_LIST := SvcDefList, ?SVC_DEF_REV := Revision, ?DNS_TUN_NAME := DnsTunName} = State) ->
   ?INFO("CONFIGURING Service Definition"),
-  SvcDefCfgFile = application:get_env(?APP, ?SVC_DEF_CFG_FILENAME, "/mnt/config/current/scm/serviceDefinitions.json"),
+  PrivPath = erlutil:priv_dir(sdw_nve),
+  SvcDefCfgFile = application:get_env(?APP, ?SVC_DEF_CFG_FILENAME, "serviceDefinitions.json"),
+  SvcDefCfgFilePath = filename:join([PrivPath, SvcDefCfgFile]),
   {NewSvcDefList, NewRevision} =
-    case filelib:is_file(SvcDefCfgFile) of
+    case filelib:is_file(SvcDefCfgFilePath) of
       false ->
-        ?WARNING(["THIS NO SERVICE DEFINITION CONFIG FILE:: ", SvcDefCfgFile]),
+        ?WARNING(["THIS NO SERVICE DEFINITION CONFIG FILE:: ", SvcDefCfgFilePath]),
         evnt_mgr:send_response(?CONFIG_ERROR),
         {[], undefined};
       true ->
-        {ok, BinarySvcDefJsonData} = file:read_file(SvcDefCfgFile),
+        {ok, BinarySvcDefJsonData} = file:read_file(SvcDefCfgFilePath),
         {ok, #{?SVC_DEF_LIST := SvcDefs, ?SVC_DEF_REV := Rev}, _} = jsone:try_decode(BinarySvcDefJsonData),
         {SvcDefs, Rev}
     end,
