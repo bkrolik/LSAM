@@ -653,10 +653,6 @@ block_svc_as_AOT([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := fa
 
 %--------------------------------------------------------------------
 %% mES 1st start
-
-%% N/B: DON'T SETUP DNS_TUN for STANDALONE MODE
-configure_dns_tun(_) -> ok;
-
 configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName,
   ?SVC_DEF_LIST := SvcDefList, ?NET_PATT := NetPatterns} = State) ->
   DnsTunRef =
