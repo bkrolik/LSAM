@@ -654,8 +654,9 @@ block_svc_as_AOT([#{?SVC_DEF_IP := SvcIP, ?SVC_OPT_PARAMS := #{?SVC_as_AOT := fa
 %--------------------------------------------------------------------
 %% mES 1st start
 
-%% N/B: DON'T SETUP DNS_TUN for STANDALONE MODE
-configure_dns_tun(_) -> ok;
+%% WARNING: DON'T SETUP DNS_TUN for STANDALONE MODE
+configure_dns_tun(#{?DNS_TUN_NAME := DnsTunName, ?SVC_DEF_LIST := SvcDefList} = _State) ->
+  restore_tunneling(SvcDefList, DnsTunName);
 
 configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName,
   ?SVC_DEF_LIST := SvcDefList, ?NET_PATT := NetPatterns} = State) ->
@@ -773,17 +774,17 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
         "iptables -t mangle -A mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
         "iptables -t mangle -A mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
         "ip route add default dev in<TUNIF> table <TBL>; "
-        "ip rule add from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
+%%        "ip rule add from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
         "ip rule add fwmark <MARK> lookup <TBL>; "
     end,
-  Text2 =
-    case aTunnel_sup:has_tun({out, SvcIP}) of
-      false -> [];
-      true ->
-        "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-        "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
-        "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; "
-    end,
+  Text2 = [],
+%%    case aTunnel_sup:has_tun({out, SvcIP}) of
+%%      false -> [];
+%%      true ->
+%%        "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+%%        "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+%%        "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; "
+%%    end,
   Cmd = [
     str_replace([Text1, Text2], [
       {"<STAT_FLTR>", StaticFltr},
