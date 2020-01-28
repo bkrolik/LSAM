@@ -658,26 +658,26 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName,
   DnsTunRef =
     case catch tuncer:create(DnsTunName, [tun, no_pi, {active, true}]) of
       {ok, Ref} ->
-        Text =
-          "ip link set up dev <DNS_TUN>; "
-          "sysctl -wq net.ipv4.conf.<DNS_TUN>.rp_filter=0; "
-%%          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
-          "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
-          "ip route add default dev <DNS_TUN> table <DNS_TUN_MARK>; "
-          "ip route add SUBNET0/NETMASK0 dev IF0 src IP0 table <DNS_TUN_MARK>; "
-          "ip route add SUBNET1/NETMASK1 dev IF1 src IP1 table <DNS_TUN_MARK>; "
-          "ip route add SUBNET2/NETMASK2 dev IF2 src IP2 table <DNS_TUN_MARK>; "
-          "ip rule add fwmark <DNS_TUN_MARK> lookup <DNS_TUN_MARK>; ",
-        Cmd = [
-          str_replace(Text, [
-            {"<DNS_TUN>", DnsTunName},
-            {"<DNS_TUN_MARK>", ?DNS_TUN_MARK}] ++ NetPatterns),
-          fwd_svc_dns("add", SvcDefList),
-          "conntrack -D -p udp --dport 53"
-        ],
-        ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
-        Res = os:cmd(Cmd),
-        ?INFO("DNS TUN interface is added ref:: ~p, routing result:: ~s", [Ref, Res]),
+%%        Text =
+%%          "ip link set up dev <DNS_TUN>; "
+%%          "sysctl -wq net.ipv4.conf.<DNS_TUN>.rp_filter=0; "
+%%%%          "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
+%%          "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
+%%          "ip route add default dev <DNS_TUN> table <DNS_TUN_MARK>; "
+%%          "ip route add SUBNET0/NETMASK0 dev IF0 src IP0 table <DNS_TUN_MARK>; "
+%%          "ip route add SUBNET1/NETMASK1 dev IF1 src IP1 table <DNS_TUN_MARK>; "
+%%          "ip route add SUBNET2/NETMASK2 dev IF2 src IP2 table <DNS_TUN_MARK>; "
+%%          "ip rule add fwmark <DNS_TUN_MARK> lookup <DNS_TUN_MARK>; ",
+%%        Cmd = [
+%%          str_replace(Text, [
+%%            {"<DNS_TUN>", DnsTunName},
+%%            {"<DNS_TUN_MARK>", ?DNS_TUN_MARK}] ++ NetPatterns),
+%%          fwd_svc_dns("add", SvcDefList),
+%%          "conntrack -D -p udp --dport 53"
+%%        ],
+%%        ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
+%%        Res = os:cmd(Cmd),
+%%        ?INFO("DNS TUN interface is added ref:: ~p, routing result:: ~s", [Ref, Res]),
         Ref;
       Error ->
         ?WARNING("can't create DNS TUN interface:: ~p error:: ~p", [DnsTunName, Error]),
@@ -689,28 +689,28 @@ configure_dns_tun(#{?DNS_TUN_REF := undefined, ?DNS_TUN_NAME := DnsTunName,
 %% It is netconfig reload
 configure_dns_tun(#{?SVC_DEF_REV := undefined, ?DNS_TUN_NAME := DnsTunName, ?DNS_TUN_IP := DnsTunIP,
   ?SVC_DEF_LIST := SvcDefList, ?NET_PATT := NetPatterns} = State) ->
-  Text = [
-%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
-    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
-    "ip route add default dev <DNS_TUN> table <DNS_TUN_MARK>; "
-    "ip route add SUBNET0/NETMASK0 dev IF0 src IP0 table <DNS_TUN_MARK>; "
-    "ip route add SUBNET1/NETMASK1 dev IF1 src IP1 table <DNS_TUN_MARK>; "
-    "ip route add SUBNET2/NETMASK2 dev IF2 src IP2 table <DNS_TUN_MARK>; "
-    "ip rule add fwmark <DNS_TUN_MARK> lookup <DNS_TUN_MARK>; "
-    "ip rule add to <DNS_TUN_IP> iif wan1 lookup <DNS_TUN_MARK>; "
-    "ip rule add to <DNS_TUN_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-  ],
-  Cmd = [
-    str_replace(Text, [
-      {"<DNS_TUN>", DnsTunName},
-      {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
-      {"<DNS_TUN_IP>", DnsTunIP}]++ NetPatterns),
-    fwd_svc_dns("add", SvcDefList),
-    "conntrack -D -p udp --dport 53"
-  ],
-  ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
-  Res = os:cmd(Cmd),
-  ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
+%%  Text = [
+%%%%    "iptables -t mangle -A DNS_TUN -i lan0 -p tcp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
+%%    "iptables -t mangle -A DNS_TUN -i lan0 -p udp --dport 53 -j MARK --set-mark <DNS_TUN_MARK>; "
+%%    "ip route add default dev <DNS_TUN> table <DNS_TUN_MARK>; "
+%%    "ip route add SUBNET0/NETMASK0 dev IF0 src IP0 table <DNS_TUN_MARK>; "
+%%    "ip route add SUBNET1/NETMASK1 dev IF1 src IP1 table <DNS_TUN_MARK>; "
+%%    "ip route add SUBNET2/NETMASK2 dev IF2 src IP2 table <DNS_TUN_MARK>; "
+%%    "ip rule add fwmark <DNS_TUN_MARK> lookup <DNS_TUN_MARK>; "
+%%    "ip rule add to <DNS_TUN_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+%%    "ip rule add to <DNS_TUN_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+%%  ],
+%%  Cmd = [
+%%    str_replace(Text, [
+%%      {"<DNS_TUN>", DnsTunName},
+%%      {"<DNS_TUN_MARK>", ?DNS_TUN_MARK},
+%%      {"<DNS_TUN_IP>", DnsTunIP}]++ NetPatterns),
+%%    fwd_svc_dns("add", SvcDefList),
+%%    "conntrack -D -p udp --dport 53"
+%%  ],
+%%  ?DEBUG("GET_TUN_IN ROUTING CMD:: ~s", [Cmd]),
+%%  Res = os:cmd(Cmd),
+%%  ?INFO("Restore DNS TUN routing result:: ~s", [Res]),
   restore_tunneling(SvcDefList, DnsTunName),
   State;
 
@@ -769,19 +769,20 @@ restore_tunneling([#{?SVC_DEF_IP := SvcIP} | Tail], DnsTunName) ->
         "iptables -t mangle -A mES_TUN <STAT_FLTR> -j MARK --set-mark <MARK>; "
         "iptables -t mangle -A mES_TUN <DYN_FLTR> -j MARK --set-mark <MARK>; "
         "ip route add default dev in<TUNIF> table <TBL>; "
-        "ip rule add from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
+%%        "ip rule add from <TUNNEL_IP> iif <DNS_TUN> lookup <TBL>; "
         "ip rule add fwmark <MARK> lookup <TBL>; "
     end,
-  Text2 =
-    case aTunnel_sup:has_tun({out, SvcIP}) of
-      false -> [];
-      true ->
-        "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
-        "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
-        "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; "
-    end,
+%%  Text2 =
+%%    case aTunnel_sup:has_tun({out, SvcIP}) of
+%%      false -> [];
+%%      true ->
+%%        "ip rule del to <TUNNEL_IP> iif wan2 lookup <DNS_TUN_MARK>; "
+%%        "ip rule del to <TUNNEL_IP> iif wan1 lookup <DNS_TUN_MARK>; "
+%%        "ip rule add to <TUNNEL_IP> iif out<TUNIF> lookup <DNS_TUN_MARK>; "
+%%    end,
   Cmd = [
-    str_replace([Text1, Text2], [
+%%    str_replace([Text1, Text2], [
+    str_replace(Text1, [
       {"<STAT_FLTR>", StaticFltr},
       {"<DYN_FLTR>", DynFltr},
       {"<IPSET>", IpSet},
