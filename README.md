@@ -24,7 +24,7 @@ The application consists of the following modules:
 * **pinger** – the process checks the Internet availability over WAN interfaces. It pings a configured host (default is
  8.8.8.8) and changed default routing if the host is not reachable, and sends events to SCM2.
  
-* **firewall** – it builds iptables rules based on the firewall configuration section in _/mnt/config/current/scm/lsam.json_
+* **firewall** – API that is called from _netconfig_ to build iptables rules based on the firewall configuration section in _/mnt/config/current/scm/lsam.json_
 
 * **mES** – the logic of this module provides functionality of Managed Enhanced Services. It setups TUN interfaces and
  appropriate routing based on the service definitions in _/mnt/config/current/scm/serviceDefinitions.json_

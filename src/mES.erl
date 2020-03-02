@@ -1,16 +1,23 @@
-%%%-------------------------------------------------------------------
-%%% @author rmikhailov
-%%% @copyright (C) 2019, <nexVortex, Inc.>
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%
+%%% @copyright nexVortex, Inc. 2019-2020
 %%%
 %%%  The copyright notice above does not evidence any
 %%%  actual or intended publication of such source code.
 %%%  The code contains nexVortex Confidential Restricted Information.
 %%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%
 %%% @doc
-%%% The API that is used to manage iptables and routing rules for mES tunnels
+%%% The APIs that are used to manage iptables and routing rules for mES tunnels.
+%%%  mES is stands for Managed Enhanced Service.
+%%%  mES config is located in /mnt/config/current/scm/serviceDefinitions.json
+%%%  The idea behind mES is to forward LAN traffic that fulfills FQDN and/or IP and/or protocol, port, and other
+%%%  filters that are propagated in mES config. For every configured mES there are two TUN interfaces.
+%%%  TUN-in interface is served for traffic from LAN via aTunnel app to a SDN gateway. There is SNAT on TUN-in.
+%%%  All mES traffic from the SDN gateway passes through aTunnel and went out of TUN-out interface to LAN.
 %%% @end
-%%% Created : 15. Aug 2019 10:20 AM
-%%%-------------------------------------------------------------------
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 -module(mES).
 -author("rmikhailov").
 
@@ -78,6 +85,8 @@ reset() ->
   gen_server:cast(?SERVER, mES_reset).
 
 %%--------------------------------------------------------------------
+%% DNS_MON app calls this API to setup DNS TUN interface and appropriate routing to forward DNS
+%% request from LAN to DNS_MON sniffer app
 -spec get_dns_tun(DnsTunIP :: list()) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_dns_tun(DnsTunIP) when is_list(DnsTunIP) ->

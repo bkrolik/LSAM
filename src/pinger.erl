@@ -1,6 +1,6 @@
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2019
+%%% @copyright nexVortex, Inc. 2018-2020
 %%%
 %%%  The copyright notice above does not evidence any
 %%%  actual or intended publication of such source code.
@@ -8,8 +8,11 @@
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc Link state manager FSM
-%%%
+%%% @doc
+%%% This is a link state manager FSM. The process is spawned by _netconfig_ for every configured WAN interface.
+%%% It pings a configured host (default is 8.8.8.8) and changed default routing for the interface if the host is not reachable,
+%%% and sends events to SCM2.
+%%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 -module(pinger).
@@ -162,11 +165,11 @@ callback_mode() ->
 %% @end
 %%--------------------------------------------------------------------
 
-%%% UNKNOWN - initial state
-%% set ping timer for the primary interface pinger
+%%% SET_TIMER - the initial state in which the values for the timers are set.
 set_timer(enter, _OldState, LoopData) ->
   {next_state, set_timer, LoopData};
 
+%% Set ping timer for the primary interface pinger
 set_timer(cast, set_timer, #{?IS_PRIMARY := true, ?NAME := Interface, ?IFADDR1 := IP, ?INTERVAL := Interval} = LoopData) ->
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
@@ -180,11 +183,12 @@ set_timer(cast, set_timer, #{?IS_PRIMARY := true, ?NAME := Interface, ?IFADDR1 :
       {stop, "*** ICMP socket was not opened ***"}
   end;
 
-%% set timer for the secondary interface pinger
+%% Set timer for the secondary interface pinger. The interval is set to 0
 set_timer(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := 0} = LoopData) ->
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
   {next_state, standby, LoopData#{?SOCKET => undefined, ?TREF => undefined}};
 
+%% Set timer for the secondary interface pinger
 set_timer(cast, set_timer, #{?IS_PRIMARY := false, ?SBY_PING_INTERVAL := SbyIntvl, ?NAME := Interface, ?IFADDR1 := IP} = LoopData) ->
   {ok, IfIP} = inet:parse_address(IP),
   ahpp_consumer:subscribe(self(), [?INTERFACE_STATE_REQ]),
@@ -203,7 +207,7 @@ set_timer(EventType, Event, #{?NAME := Interface} = _LoopData) ->
   {keep_state_and_data, postpone}.
 
 %%--------------------------------------------------------------------
-%%% UNKNOWN - initial state for the primary pinger, and it's transitional state for
+%%% UNKNOWN - initial transitional state for the primary pinger.
 unknown(cast, pang, #{?NAME := IF} = LoopData) ->
   ?INFO("Pinger:: ~p got PANG and goes DOWN", [IF]),
   mark_link_down(LoopData),
@@ -225,7 +229,7 @@ unknown(cast, pong, #{?NAME := IF} = LoopData) ->
 
 %%--------------------------------------------------------------------
 
-%%% STANDBY initial state for standby link (weight of this link is greater then peer's one)
+%%% STANDBY initial state for the standby link (weight of this link is greater then peer's one)
 
 standby(enter, _, LoopData) ->
   ?INFO("Enter standby state: do mark_link_down"),
@@ -283,7 +287,7 @@ down(cast, pang, _LoopData) ->
 
 %%--------------------------------------------------------------------
 
-%%% RECOVERING state
+%%% RECOVERING state. It's transitional state between UP or DOWN states
 
 recovering(cast, pong,
     #{?PONGS_IN_ROW := PongsToGoUp, ?PING_SUCCESS_TO_GO_UP := PongsToGoUp, ?NAME := IF} = LoopData) ->

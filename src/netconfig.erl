@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2019
+%%% @copyright nexVortex, Inc. 2018-2020
 %%%
 %%%  The copyright notice above does not evidence any
 %%%  actual or intended publication of such source code.
@@ -8,8 +8,10 @@
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc This server gets network configuration from SCM and builds configuration
-%%%      for pinger gen_statem
+%%% @doc
+%%% This is the core of nveLSAM. It gets network configuration from the system itself and/or reads
+%%%  network configuration from _nVE_ config files (/mnt/config/current/scm/lsam.json). It setups routing rules and polices,
+%%%  setups the firewall (iptables), and starts _pinger_ process(es).
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -103,10 +105,10 @@ reload(Request) ->
 init([]) ->
   process_flag(trap_exit, true),
   ?INFO("NETCONFIG IS STARTED"),
-  Interval = application:get_env(?APP, ?IP_WAIT_INTERVAL, 1000),
-  Period = application:get_env(?APP, ?IP_WAIT_PERIOD, 15),
-  SafeMode = application:get_env(?APP, ?SAFE_MODE, false),
-  gen_server:cast(?SERVER, netconfig_set_config),
+  Interval = application:get_env(?APP, ?IP_WAIT_INTERVAL, 1000),  % the interval in which the process waits for IP configuration on one of WAN
+  Period = application:get_env(?APP, ?IP_WAIT_PERIOD, 15),  % how many time the process tries to get an IP for a WAN interface
+  SafeMode = application:get_env(?APP, ?SAFE_MODE, false),  % used for debugging. No routing neither iptables are updated if the value is true
+  gen_server:cast(?SERVER, netconfig_set_config), % send the event to itself to continue init process that is relatively time consuming
   State = #{
     ?DHCP => #{},
     ?NET_PATT => #{},
@@ -136,19 +138,20 @@ handle_call(Request, From, State) ->
   {noreply, NewState :: state(), timeout() | hibernate} |
   {stop, Reason :: term(), NewState :: state()}).
 
-%% Called by init/1
+%% Called by init/1 to continue initialization
 handle_cast(netconfig_set_config, State) ->
   evnt_mgr:netconfig_started(),
   NewState = try_set_config(State),
   {noreply, NewState};
 
+%% The event sent by restart/reload to reset process state
 handle_cast({netconfig_reset_config, Map}, #{?DHCP := DhcpData} = State) ->
   Interval = maps:get(?IP_WAIT_INTERVAL, State, 1000),
   Period = maps:get(?IP_WAIT_PERIOD, State, 15),
   SafeMode = maps:get(?SAFE_MODE, State, false),
   UpdDhcpData = maps:get(?DHCP, Map, #{}),
   UpdState = #{
-    ?DHCP => maps:merge(DhcpData, UpdDhcpData),
+    ?DHCP => maps:merge(DhcpData, UpdDhcpData), % update DHCP state data (e.g. interface IP address, gateway IP address)
     ?NET_PATT => #{},
     ?SAFE_MODE => SafeMode,
     ?IP_WAIT_PERIOD => Period,     % number of attempts of getting interface IP addr
@@ -206,7 +209,7 @@ get_config(State) ->
   ?DEBUG("LSAM config:: ~p", [StateCfg]),
   {ok, UpdStateCfg} = get_IfIP_GwIP(StateCfg),  % update config options with interface IP and its gateway IP addresses
   ?DEBUG("Updated config:: ~p", [UpdStateCfg]),
-  NewState = build_net_patterns(UpdStateCfg),  % build [Pattern ,Value] list of the network config
+  NewState = build_net_patterns(UpdStateCfg),  % build [Pattern ,Value] list of the network config that is used to build routing and iptables rules
   ok = set_routing(NewState),
   ok =
     case catch set_iptables(NewState) of
@@ -216,7 +219,7 @@ get_config(State) ->
         evnt_mgr:send_response(?IPTABLES_ERROR),
         {error, Reason}
     end,
-  evnt_mgr:send_response(?ACK),
+  evnt_mgr:send_response(?ACK), % if the restart/reload was triggered by SCM2 request then evnt_mgr reports this ACK back to SCM2
   #{?NET_PATT := NetPatterns} = NewState,
   mES:start(NetPatterns),
   start_pingers(NewState),
@@ -228,11 +231,12 @@ start_pingers(State) ->
   lists:foreach(fun pinger_sup:start_pinger/1, set_pinger_spec(State)).
 
 %%--------------------------------------------------------------------
+%% Set pinger process spec options
 -spec(set_pinger_spec(state()) -> list()).
 set_pinger_spec(#{?CONFIG := #{?INTERFACES := Ifaces, ?PING_IP := PingIP, ?INTERVAL := Interval,
                   ?PING_FAILURE_TO_GO_DOWN := PangsToGoDown, ?PING_SUCCESS_TO_GO_UP := PongsToGoUp}}) ->
   % now we do not need LAN parameters and interfaces without IP addr
-  % add ping options for every public interface
+  % add ping options for every configures public interface
   SbyIntvl = application:get_env(?APP, ?SBY_PING_INTERVAL, 600*1000),
   NewOpts = [
     Public#{?PING_IP => binary_to_list(PingIP), ?PING_SUCCESS_TO_GO_UP => PongsToGoUp,
@@ -272,7 +276,7 @@ read_file(FileName) ->
   end(file:read_line(IO), []).
 
 %%--------------------------------------------------------------------
-%% Get LSAM configuration and network interfaces config from JSON files.
+%% Get LSAM configuration and network interfaces config from JSON files. The examples of the files are at ../notes/
 %% The interfaces config file is created by NCM app (Network Configuration Manager) specially for LSAM
 -spec lsam_config(State :: state()) -> {ok, state()} | no_return().
 lsam_config(State) ->
@@ -282,26 +286,21 @@ lsam_config(State) ->
   {ok, Config, _} = jsone:try_decode(BinaryLsamJsonData),
   {ok, BinaryLsamIfaceJsonData} = file:read_file(IfaceCfgFile),
   {ok, IfaceConfig, _} = jsone:try_decode(BinaryLsamIfaceJsonData),
-  %% merge interfaces data from "lsam-interfaces.json"
+  %% merge interfaces network config data from "lsam-interfaces.json" with the data from "lsam.json"
   Ifaces = maps:get(?INTERFACES, Config),
   UpdIfaces = [
-    maps:update(?NAME, binary_to_list(Name), maps:merge(IfacesElem, IfaceConfigElem)) ||
-    #{?NAME := Name} = IfacesElem <- Ifaces,
-    #{?NAME := Name2} = IfaceConfigElem <- IfaceConfig,
-    Name == Name2
+    maps:update(?NAME, binary_to_list(Name), maps:merge(IfacesElem, IfaceConfigElem))
+    ||
+      #{?NAME := Name} = IfacesElem <- Ifaces,
+      #{?NAME := Name2} = IfaceConfigElem <- IfaceConfig,
+      Name == Name2
   ],
   %% sort the list by interfaces name
   NameSortedIfaces = lists:sort(fun(#{?NAME := Name}, #{?NAME := Name2})-> Name =< Name2 end, UpdIfaces),
   {ok, State#{?CONFIG => Config#{?INTERFACES := NameSortedIfaces}}}.
 
 %%--------------------------------------------------------------------
-%% An example of BBM config /mnt/config/current/scm/bbm.conf
-%% BBMs_address1=199.76.21.8
-%% BBMs_address2=199.76.21.8
-%% hosted_PBX_address=199.77.136.14
-%% Special_K_address=1.1.1.2
-%%
-%% Parameter names from BBM config are used as markers/patterns in iptables template file.
+%% Object names from the JSON config are used as markers/patterns in iptables template file.
 %% These markers are replaced with appropriate IPs from BBM config to generate updated iptables file.
 %% iptables-restore tool is used to apply this updated iptables file to kernel netfilter
 
@@ -383,6 +382,8 @@ parse_template(Template, [{Pattern, Value} | Tail]) ->
 %%  parse_line(NewLine, Tail).
 
 %%--------------------------------------------------------------------
+%% Read routing template file (../priv/routing.tpl) and replace patterns with the configured values.
+%% e.g. the pattern "IF0" is replaced with "lan0" value, "IP0" with "10.10.0.1"
 set_routing(#{?SAFE_MODE := SafeMode, ?NET_PATT := NetPatterns}) ->
   PrivPath = code:priv_dir(?APP),
   RoutingTpl = lists:flatten(read_file(filename:join([PrivPath, ?ROUTING_TEMPLATE]))),
@@ -393,7 +394,8 @@ set_routing(#{?SAFE_MODE := SafeMode, ?NET_PATT := NetPatterns}) ->
   ok.
 
 %%--------------------------------------------------------------------
-%% It gets network parameters and returns patterns list
+%% It gets network parameters and returns patterns list.
+%% It actually converts binary data that was read from JSON config files into string data.
 build_net_patterns(#{?CONFIG := #{?INTERFACES := Ifaces} = Cfg} = State) ->
   {PattList, ConnMarks} = build_net_patterns(Ifaces, 1, {[], #{}}),
   State#{?NET_PATT := PattList, ?CONFIG := Cfg#{?CONN_MARK => ConnMarks}}.
@@ -402,6 +404,7 @@ build_net_patterns([], _, Acc) ->
   ?DEBUG("build_net_patterns:: ~p", [Acc]),
   Acc;
 
+%% the case when a public WAN interface doesn't have an IP address
 build_net_patterns([#{?TYPE := ?PUBLIC, ?NAME := IF, ?IFADDR1 := undefined} | Tail],
                    Index, {PattList, ConnMarks}) ->
   ?WARNING("interface:: ~p does not have IP address, routing cannot be set for it", [IF]),
@@ -449,6 +452,7 @@ build_net_patterns([#{?TYPE := ?PUBLIC, ?NAME := IF, ?IFADDR1 := IP1, ?IFADDR2 :
     },
   build_net_patterns(Tail, Index + 1, Acc);
 
+%% the case when private LAN interface doesn't have an IP address
 build_net_patterns([#{?TYPE := ?PRIVATE, ?NAME := IF, ?IFADDR1 := undefined} | _Tail], _Index, _Acc) ->
   ?CRITICAL("INTERFACE:: ~p DOES NOT HAVE IP ADDRESS. LSAM IS RESTARTING", [IF]),
   exit("*** LAN interface does not have IP address ***");
@@ -471,7 +475,7 @@ build_net_patterns([#{?TYPE := ?PRIVATE, ?NAME := IF, ?IFADDR1 := IP, ?NETMASK :
   build_net_patterns(Tail, _Index, Acc).
 
 %%--------------------------------------------------------------------
-%% Get and set interface IP and its gateway IP addresses
+%% Get interface IP and its gateway IP addresses
 -spec(get_IfIP_GwIP(state()) -> state()).
 get_IfIP_GwIP(#{?CONFIG := #{?INTERFACES := Ifaces}} = State) ->
   get_IfIP_GwIP(Ifaces, [], State).

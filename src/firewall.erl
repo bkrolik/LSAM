@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2019
+%%% @copyright nexVortex, Inc. 2018-2020
 %%%
 %%%  The copyright notice above does not evidence any
 %%%  actual or intended publication of such source code.
@@ -8,26 +8,12 @@
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc The API to build firewall rule patterns that is used in netconfig
-%%%   module to update iptables
+%%% @doc
+%%% This module is an API that is called from netconfig to build iptables rules based on the firewall
+%%%  configuration section in /mnt/config/current/scm/lsam.json
+%%%  The API returns PATTERN=>VALUE list that is used by netconfig to replace the pattern  with the values
+%%%  in ../priv/iptables.tpl template file. The values are iptables rules.
 %%% @end
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%
-%%%       MODIFICATION HISTORY:
-%%%
-%%% Date         Change
-%%% -----------  ----------------------------
-%%% 13-Oct-2018  Initial version
-%%% 09-Jan-2019  Changed based on the new firewall JSON config
-%%% 25-Jan-2019  Changed behavior when the firewall is off. It does ssh filtering,
-%%%                ping stealth, and nVortex forwarding rules.
-%%% 07-Feb-2019  Added processing for "add-on" object of the firewall config
-%%% 19-Feb-2019  Enhancements in patterns building
-%%% 21-Feb-2019  Fixed an issue of the firewall is off and/or the rules list is empty
-%%% 04-Feb-2019  Optimized rules generation with io-lists
-%%% 29-Mar-2019  Refactored firewall forward action for port forwarding feature
-%%% 18-Jul-2019  Fixed an issue when an interface has no IPs
-%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 -module(firewall).

@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2019
+%%% @copyright nexVortex, Inc. 2018-2020
 %%%
 %%%  The copyright notice above does not evidence any
 %%%  actual or intended publication of such source code.
@@ -8,7 +8,10 @@
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc This sup starts/restarts lsam_worker_sup.
+%%% @doc
+%%% This is the main supervisor that starts all modules/processes.
+%%% It also setups hooks on DHCP client events, and provides API to restart/reload
+%%% the application. It starts pinger_sup supervisor.
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -50,6 +53,7 @@
 
 -define(SERVER, ?MODULE).
 
+%% Paths for the hook scripts (located at ../priv/) on DHCP client and network events
 -define(DHCP_HOOK_NAME, "dhcp_lsam").
 -define(DHCP_HOOK_DIR, "/etc/dhcp/dhclient-exit-hooks.d/").
 -define(IF_UP_HOOK_NAME, "if-up_lsam").
@@ -95,6 +99,7 @@ restart() ->
 init([]) ->
   ?INFO("LSAM_SUP IS STARTED"),
 
+%% Copy network and DHCP client hook scripts to from ../priv to the default hook script location
   apply_network_hooks(),
 
   RestartStrategy = one_for_all,
