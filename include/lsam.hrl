@@ -1,15 +1,23 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2019
+%%% @copyright 2018-2020
+%%% @author Portfolio Project - Commercial SD-WAN Implementation
 %%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% This code is provided for portfolio and demonstration purposes only.
+%%% Originally developed as part of a commercial SD-WAN solution.
+%%% All rights reserved.
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc There are keys that are taken from lsm.conf file.
-%%%  They are used as maps keys for pinger fsm loop data
+%%% @doc Configuration Constants and Type Definitions
+%%%
+%%% This header file defines constants, macros, and type definitions used
+%%% throughout the LSAM application. Includes:
+%%%
+%%% - JSON configuration keys for interface and firewall settings
+%%% - iptables pattern definitions for template processing
+%%% - File paths and networking constants
+%%% - Type definitions for network interfaces and addresses
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%

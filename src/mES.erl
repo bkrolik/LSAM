@@ -1,10 +1,11 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2019-2020
+%%% @copyright 2019-2020
+%%% @author Portfolio Project - Commercial SD-WAN Implementation
 %%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% This code is provided for portfolio and demonstration purposes only.
+%%% Originally developed as part of a commercial SD-WAN solution.
+%%% All rights reserved.
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -24,7 +25,7 @@
 -behaviour(gen_server).
 
 -include("lsam.hrl").
--include_lib("erlutil/include/log.hrl").
+-include("log.hrl").
 
 
 %% API

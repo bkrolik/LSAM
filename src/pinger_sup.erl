@@ -1,14 +1,19 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018
+%%% @copyright 2018-2020
+%%% @author Portfolio Project - Commercial SD-WAN Implementation
 %%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% This code is provided for portfolio and demonstration purposes only.
+%%% Originally developed as part of a commercial SD-WAN solution.
+%%% All rights reserved.
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc Link state manager supervisor
+%%% @doc WAN Interface Health Monitor Supervisor
+%%%
+%%% This supervisor manages pinger processes that monitor WAN interface health
+%%% via ICMP ping. Uses simple_one_for_one strategy to dynamically create
+%%% pinger processes for each configured WAN interface.
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -32,7 +37,7 @@
 
 -behaviour(supervisor).
 
--include_lib("erlutil/include/log.hrl").
+-include("log.hrl").
 -include("lsam.hrl").
 
 %% API

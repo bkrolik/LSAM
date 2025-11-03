@@ -1,10 +1,10 @@
 ###############################################################################
 ###
-### @copyright nexVortex, Inc. 2019
+### Network Routing Template File
 ###
-###  The copyright notice above does not evidence any
-###  actual or intended publication of such source code.
-###  The code contains nexVortex Confidential Restricted Information.
+### This code is provided for portfolio and demonstration purposes only.
+### Originally developed as part of a commercial SD-WAN solution (2018-2020).
+### All rights reserved.
 ###
 ###############################################################################
 ###

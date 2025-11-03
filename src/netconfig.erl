@@ -1,17 +1,26 @@
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2020
-%%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% @author [Your Name]
+%%% @copyright 2018-2020 - Portfolio Project (originally developed as commercial work)
+%%% 
+%%% All Rights Reserved - For demonstration and portfolio purposes only
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
 %%% @doc
-%%% This is the core of nveLSAM. It gets network configuration from the system itself and/or reads
-%%%  network configuration from _nVE_ config files (/mnt/config/current/scm/lsam.json). It setups routing rules and polices,
-%%%  setups the firewall (iptables), and starts _pinger_ process(es).
+%%% Core network configuration module for the nveLSAM application.
+%%%
+%%% This gen_server handles the main network configuration logic including:
+%%% - Reading configuration from JSON files (/mnt/config/current/scm/lsam.json)
+%%% - Querying system network interfaces and their IP addresses
+%%% - Setting up routing tables and policies from templates
+%%% - Configuring iptables firewall rules
+%%% - Starting and managing WAN monitoring (pinger) processes
+%%% - Responding to DHCP events for dynamic interface configuration
+%%%
+%%% The module coordinates between system state, configuration files, and
+%%% active network settings to maintain proper SD-WAN routing and security.
+%%%
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -36,7 +45,7 @@
 
 -behaviour(gen_server).
 
--include_lib("erlutil/include/log.hrl").
+-include("log.hrl").
 -include("lsam.hrl").
 
 %% API

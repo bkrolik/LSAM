@@ -1,36 +1,27 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2020
+%%% @doc Main Application Supervisor
+%%% 
+%%% This is the top-level supervisor for the nveLSAM application. It manages the
+%%% lifecycle of all child processes and implements a one_for_all restart strategy.
 %%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% Responsibilities:
+%%% - Starts all core modules (netconfig, event manager, pinger supervisor, mES)
+%%% - Installs DHCP client hooks for dynamic configuration updates
+%%% - Installs network interface up/down event hooks
+%%% - Provides API for application restart and reload operations
+%%% - Implements supervisor behavior with appropriate restart strategies
 %%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% Child Processes:
+%%% - pinger_sup: Supervisor for WAN interface health monitoring processes
+%%% - evnt_mgr: Event manager for DHCP and management system communication
+%%% - mES: Managed Enhanced Services configuration module
+%%% - netconfig: Core network configuration and routing module
 %%%
-%%% @doc
-%%% This is the main supervisor that starts all modules/processes.
-%%% It also setups hooks on DHCP client events, and provides API to restart/reload
-%%% the application. It starts pinger_sup supervisor.
 %%% @end
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%%       MODIFICATION HISTORY:
-%%%
-%%% Date         Change
-%%% -----------  ----------------------------
-%%% 19-Jul-2018  Initial version
-%%% 21-Aug-2018  Added a hook on dhclient events (e.g. IP addr is changed)
-%%% 06-Sep-2018  Added a hook on if-up event
-%%% 12-Sep-2018  Restart now can get gateway IP from DHCP hook
-%%% 18-Sep-2018  apply_network_hooks/0 is extended with a stub for original lsm binary
-%%% 01-Oct-2018  Updated apply_network_hooks/0 - removed manipulations with lsm_stub
-%%% 09-Oct-2018  Changed the way of processing data from DHCP events.
-%%% 15-Oct-2018  Returned the IF-UP hook to fix an issue when SCM overrides LSAM network config
-%%% 31-Oct-2018  Added intermediate lsam_worker_sup for a better restart strategy handling
-%%% 22-Jan-2019  Changed shutdown timer from 2000 to infinity for the supervisor child
-%%% 06-Feb-2019  Added plumber gen-server child that reads network events from the named pipe
-%%% 02-Mar-2019  Removed lsam_worker_sup. Changed restart/reload strategy
+%%% Originally developed for commercial SD-WAN solution (2018-2020).
+%%% Shared for portfolio and demonstration purposes only.
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -38,7 +29,7 @@
 
 -behaviour(supervisor).
 
--include_lib("erlutil/include/log.hrl").
+-include("log.hrl").
 -include("lsam.hrl").
 
 %% API

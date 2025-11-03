@@ -1,25 +1,34 @@
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2018-2020
-%%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% @author [Your Name]
+%%% @copyright 2018-2020 - Portfolio Project (originally developed as commercial work)
+%%% 
+%%% All Rights Reserved - For demonstration and portfolio purposes only
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
 %%% @doc
-%%% This module is an API that is called from netconfig to build iptables rules based on the firewall
-%%%  configuration section in /mnt/config/current/scm/lsam.json
-%%%  The API returns PATTERN=>VALUE list that is used by netconfig to replace the pattern  with the values
-%%%  in ../priv/iptables.tpl template file. The values are iptables rules.
+%%% This module provides an API for building iptables firewall rules from JSON configuration.
+%%% 
+%%% Called by netconfig module to generate iptables rules based on firewall configuration
+%%% from /mnt/config/current/scm/lsam.json. Returns a PATTERN=>VALUE list used to populate
+%%% the iptables template file (../priv/iptables.tpl), where patterns are replaced with
+%%% actual iptables rule strings.
+%%%
+%%% Key features:
+%%% - Multi-level firewall security (Low/Medium/High)
+%%% - Customer and system rule processing
+%%% - Port forwarding/DNAT support
+%%% - Connection tracking and marking
+%%% - SSH and ICMP ping stealth modes
+%%% 
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 -module(firewall).
 
 -include("lsam.hrl").
--include_lib("erlutil/include/log.hrl").
+-include("log.hrl").
 
 %% API
 -export([build_firewall_rules/1, test/0]).

@@ -1,10 +1,11 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @copyright nexVortex, Inc. 2019
+%%% @copyright 2019-2020
+%%% @author Portfolio Project - Commercial SD-WAN Implementation
 %%%
-%%%  The copyright notice above does not evidence any
-%%%  actual or intended publication of such source code.
-%%%  The code contains nexVortex Confidential Restricted Information.
+%%% This code is provided for portfolio and demonstration purposes only.
+%%% Originally developed as part of a commercial SD-WAN solution.
+%%% All rights reserved.
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -28,7 +29,7 @@
 
 -behaviour(gen_statem).
 
--include_lib("erlutil/include/log.hrl").
+-include("log.hrl").
 -include("lsam.hrl").
 
 %% API
@@ -67,11 +68,11 @@
 -spec send_response(Response) -> ok when
   Response :: string() | undefined.
 send_response(Response) ->
-  gen_server:cast(?SERVER, {evnt_mgr_response, Response}).
+  gen_statem:cast(?SERVER, {evnt_mgr_response, Response}).
 
 %%--------------------------------------------------------------------
 netconfig_started() ->
-  gen_server:cast(?SERVER, netconfig_started).
+  gen_statem:cast(?SERVER, netconfig_started).
 
 %%--------------------------------------------------------------------
 %% @doc

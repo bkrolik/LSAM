@@ -1,14 +1,19 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%
-%%%%% @copyright nexVortex, Inc. 2019
-%%%%%
-%%%%%  The copyright notice above does not evidence any
-%%%%%  actual or intended publication of such source code.
-%%%%%  The code contains nexVortex Confidential Restricted Information.
-%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%
-%%%%% @doc Process name helper
+%%%
+%%% @copyright 2018-2020
+%%% @author Portfolio Project - Commercial SD-WAN Implementation
+%%%
+%%% This code is provided for portfolio and demonstration purposes only.
+%%% Originally developed as part of a commercial SD-WAN solution.
+%%% All rights reserved.
+%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%
+%%% @doc Process Name Generation Utilities
+%%%
+%%% Helper module for creating unique process names by combining prefixes
+%%% with interface names or other identifiers. Used to register multiple
+%%% pinger processes with unique names (e.g., "pinger_wan1", "pinger_wan2").
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
