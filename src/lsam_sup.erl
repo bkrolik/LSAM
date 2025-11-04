@@ -90,7 +90,7 @@ restart() ->
 init([]) ->
   ?INFO("LSAM_SUP IS STARTED"),
 
-%% Copy network and DHCP client hook scripts to from ../priv to the default hook script location
+%% Copy network and DHCP client hook scripts from ../priv to the default hook locations.
   apply_network_hooks(),
 
   RestartStrategy = one_for_all,
@@ -147,7 +147,7 @@ init([]) ->
 %% Internal functions
 %%====================================================================
 
-%% Create a symlinks on hook-scripts in ./priv/ to /etc/dhcp/dhclient-exit-hooks.d/ and /etc/network/if-up.d/
+%% Create symlinks for the hook scripts located in ./priv/ into /etc/dhcp/dhclient-exit-hooks.d/ and /etc/network/if-up.d/.
 apply_network_hooks() ->
   {ok, AppName} = application:get_application(self()),
   PrivPath = code:priv_dir(AppName),

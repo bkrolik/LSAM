@@ -9,11 +9,11 @@
 %%%
 %%% @doc
 %%% This module provides an API for building iptables firewall rules from JSON configuration.
-%%% 
-%%% Called by netconfig module to generate iptables rules based on firewall configuration
-%%% from /mnt/config/current/scm/lsam.json. Returns a PATTERN=>VALUE list used to populate
-%%% the iptables template file (../priv/iptables.tpl), where patterns are replaced with
-%%% actual iptables rule strings.
+%%%
+%%% The netconfig module invokes this code to translate firewall settings from
+%%% /mnt/config/current/scm/lsam.json into a PATTERN=>VALUE list. The resulting list populates
+%%% the iptables template file (../priv/iptables.tpl) by replacing placeholders
+%%% with the rendered iptables rule strings.
 %%%
 %%% Key features:
 %%% - Multi-level firewall security (Low/Medium/High)
@@ -34,10 +34,9 @@
 -export([build_firewall_rules/1, test/0]).
 
 %%--------------------------------------------------------------------
-%% Here it reads json firewall config and builds a list that is the list of [Pattern, Rules]
-%% Rules are actual iptables rules that are built based on the firewall config.
-%% Pattern is one of the patterns in iptables template file. It is a placeholder in the template file
-%%  where the rules have to be inserted.
+%% Reads the JSON firewall config and builds a list of {Pattern, Rules} entries.
+%% Rules contain the rendered iptables statements, while Pattern identifies the
+%% placeholder within the iptables template that should receive those rules.
 build_firewall_rules(#{<<"firewall">> := FwCfg, ?CONN_MARK := Marks, ?INTERFACES := Ifaces}) ->
   IP1list = [IP1 || #{?IFADDR1 := IP1, ?TYPE := ?PUBLIC} <- Ifaces, IP1 =/= undefined],
   IP2list = [IP2 || #{?IFADDR2 := IP2lst, ?TYPE := ?PUBLIC} <- Ifaces, IP2lst =/= undefined, IP2 <- IP2lst],
@@ -48,10 +47,10 @@ build_firewall_rules(#{<<"firewall">> := FwCfg, ?CONN_MARK := Marks, ?INTERFACES
   end.
 
 %%--------------------------------------------------------------------
-%% If the firewall is disabled than do not apply neither customer rules nor allow/block rules
+%% If the firewall is disabled, skip customer and allow/block rules.
 build_patterns_rules(#{?FIREWALL_IS_ON := false, ?RULES := Rules} = FwCfg) ->
   ?WARNING("THE FIREWALL IS SWITCHED OFF"),
-  % leave only nVortex forwarding rules in the rules object
+  % Retain only nVortex forwarding rules in the rules object.
   NewRules =
     fun
       WipeOut([]) -> [];
@@ -78,8 +77,8 @@ build_patterns_rules(#{?CONN_MARK := Marks} = FwCfg) ->
   sort_rules(maps:to_list(NewFwPattList)).
 
 %%--------------------------------------------------------------------
-%% Get a list of rules for each pattern and sort rules in the list by the order number.
-%%   Then leave out Order from tuples of {Patter, {Order, Rules}} to get {Pattern, Rules}
+%% Produce rule lists per pattern, sort them by the configured order, and
+%% drop the order marker from the resulting {Pattern, Rules} tuples.
 sort_rules(FwPattList) ->
   Map =
     fun
@@ -101,7 +100,7 @@ sort_rules(FwPattList) ->
 build_rules(?ICMP_TO_IP1, IPlist, FwPattList,_) when IPlist == [] orelse IPlist == null ->
   FwPattList;
 
-%% Do not forward ICMP requests over primary IPs in case of port forwarding for the whole interface
+%% Do not forward ICMP requests over primary IPs when the interface performs full port forwarding.
 build_rules(?ICMP_TO_IP1, IPlist, #{?PRE_NAT_NVORTEX_PATT := RulesList} = FwPattList,_) when is_list(IPlist)->
   Rules =
     fun
@@ -115,7 +114,7 @@ build_rules(?IP2_BLOCK, IPlist, FwPattList,_) when IPlist == [] orelse IPlist ==
   ?DEBUG("none secondary IPs to be blocked"),
   FwPattList;
 
-%% nVE must not to reply on ICMP requests over secondary IPs, drop the requests
+%% Prevent the nVE from replying to ICMP requests on secondary IPs by dropping them.
 build_rules(?IP2_BLOCK, IPlist, FwPattList,_) when is_list(IPlist)->
   ?INFO("blocked secondary IPs:: ~p", [IPlist]),
   Rules =
@@ -275,7 +274,7 @@ select_rule(#{?TYPE := ?NVORTEX} = RuleConfig,
   build_rule(FilterTableData, FwPattList, null).
 
 %%--------------------------------------------------------------------
-%% #{"FWD_FLTR_custom" => "-A FWD_FLTR_custom -d 192.168.1.3 -p udp --sport 123 -j ACCEPT\n"}
+%% Example: #{"FWD_FLTR_custom" => "-A FWD_FLTR_custom -d 192.168.1.3 -p udp --sport 123 -j ACCEPT\n"}
 build_rule(#{ruleConfig := #{?ORDER := Order} = RuleConfig, ruleList := RulesList,
              patternName := PattName, tableName := TableName}, FwPattList, ConnMark) ->
   RuleParamList = [   % the list order is IMPORTANT!!!
@@ -308,7 +307,7 @@ build_rule(#{ruleConfig := #{?ORDER := Order} = RuleConfig, ruleList := RulesLis
   FwPattList#{PattName := [NewRule | RulesList]}.
 
 %%--------------------------------------------------------------------
-%% -d 192.168.1.3 -p udp --sport 123 -j ACCEPT
+%% Example fragment: "-d 192.168.1.3 -p udp --sport 123 -j ACCEPT"
 parse_rule_config(_, "") -> "";
 
 parse_rule_config(_, null) -> "";

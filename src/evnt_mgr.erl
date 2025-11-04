@@ -9,11 +9,12 @@
 %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
-%%% @doc This is an erlang port to a named pipe. There are 2 pipe opened- "in" and "out".
-%%%       The network hook scripts use the in pipe to communicate to LSAM about network
-%%%       events (DHCP, IF-UP).
-%%%       LSAM also gets "reload" request from SCM2 via ZeroMQ to reload its config, and
-%%%       it replies back with a result of applying the new config by netconfig server.
+%%% @doc Provides an Erlang port that bridges two named pipes, "in" and "out".
+%%%       Network hook scripts write to the input pipe to notify LSAM about network
+%%%       events (DHCP, interface state changes).
+%%%       LSAM also receives "reload" requests from SCM2 over ZeroMQ and
+%%%       responds with the outcome produced by the netconfig server when applying
+%%%       the new configuration.
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
@@ -76,9 +77,8 @@ netconfig_started() ->
 
 %%--------------------------------------------------------------------
 %% @doc
-%% Creates a gen_statem process which calls Module:init/1 to
-%% initialize. To ensure a synchronized start-up procedure, this
-%% function does not return until Module:init/1 has returned.
+%% Creates the gen_statem process and waits for Module:init/1 to
+%% finish so the caller knows initialization completed successfully.
 %%
 %% @spec start_link() -> {ok, Pid} | ignore | {error, Error}
 %% @end
@@ -124,8 +124,7 @@ init([]) ->
 %%--------------------------------------------------------------------
 %% @private
 %% @doc
-%% This function is called by a gen_statem when it needs to find out 
-%% the callback mode of the callback module.
+%% Returns the callback mode used by this gen_statem implementation.
 %%
 %% @spec callback_mode() -> atom().
 %% @end
@@ -136,10 +135,8 @@ callback_mode() ->
 %%--------------------------------------------------------------------
 %% @private
 %% @doc
-%% There should be one instance of this function for each possible
-%% state name.  If callback_mode is statefunctions, one of these
-%% functions is called when gen_statem receives and event from
-%% call/2, cast/2, or as a normal process message.
+%% Each state callback handles events received via call/2, cast/2, or
+%% regular process messages when callback_mode is state_functions.
 %%
 %% @spec state_name(Event, From, State) ->
 %%                   {next_state, NextStateName, NextState} |
@@ -229,7 +226,7 @@ busy(info, Event, State) ->
 
 %%--------------------------------------------------------------------
 
-%% HANDLE_COMMON substitution calls this function (all state event)
+%% HANDLE_COMMON macro routes events to this function for all states.
 -spec handle_common(atom()|{atom(), term()}, term(), atom(), #{}) ->
   keep_state_and_data | {keep_state, #{}} | {next_state, atom, #{}}.
 
@@ -258,10 +255,8 @@ handle_common(EventType, Event, StateName, _State) ->
 %%--------------------------------------------------------------------
 %% @private
 %% @doc
-%% This function is called by a gen_statem when it is about to
-%% terminate. It should be the opposite of Module:init/1 and do any
-%% necessary cleaning up. When it returns, the gen_statem terminates with
-%% Reason. The return value is ignored.
+%% Handles cleanup before the gen_statem terminates. This mirrors
+%% Module:init/1 by releasing resources acquired during execution.
 %%
 %% @spec terminate(Reason, StateName, State) -> void()
 %% @end
@@ -302,13 +297,13 @@ fifo_close(Fifo) ->
       Fifo :: port() | undefined.
 
 open_pipe(PipeName, Fifo) ->
-  case filelib:wildcard(PipeName) of  % check if the pipe exists
+  case filelib:wildcard(PipeName) of  % verify that the pipe exists
     [] ->
       os:cmd(["mkfifo ", PipeName]),
       open_port(PipeName, [eof]);
     _ ->
-      case filelib:is_regular(PipeName) of % check if the file is a regular file
-        true  ->    % it is not a pipe
+      case filelib:is_regular(PipeName) of % determine whether the target is a regular file
+        true  ->    % an unexpected regular file was found instead of a FIFO
           file:delete(PipeName),
           open_pipe(PipeName, Fifo);
         false ->
