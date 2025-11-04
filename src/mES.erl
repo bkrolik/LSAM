@@ -10,13 +10,12 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
 %%% @doc
-%%% The APIs that are used to manage iptables and routing rules for mES tunnels.
-%%%  mES is stands for Managed Enhanced Service.
-%%%  mES config is located in /mnt/config/current/scm/serviceDefinitions.json
-%%%  The idea behind mES is to forward LAN traffic that fulfills FQDN and/or IP and/or protocol, port, and other
-%%%  filters that are propagated in mES config. For every configured mES there are two TUN interfaces.
-%%%  TUN-in interface is served for traffic from LAN via aTunnel app to a SDN gateway. There is SNAT on TUN-in.
-%%%  All mES traffic from the SDN gateway passes through aTunnel and went out of TUN-out interface to LAN.
+%%% APIs for managing iptables and routing rules that back Managed Enhanced Service (mES) tunnels.
+%%%  mES configuration lives in /mnt/config/current/scm/serviceDefinitions.json.
+%%%  Traffic that matches configured FQDN, IP, protocol, port, and other filters is steered through
+%%%  dedicated TUN interfaces—one for inbound traffic (TUN-in) and one for outbound traffic (TUN-out).
+%%%  TUN-in carries LAN traffic into the SDN gateway via the aTunnel application with SNAT applied, while
+%%%  mES traffic from the SDN gateway returns through TUN-out back to the LAN.
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 -module(mES).
@@ -86,8 +85,8 @@ reset() ->
   gen_server:cast(?SERVER, mES_reset).
 
 %%--------------------------------------------------------------------
-%% DNS_MON app calls this API to setup DNS TUN interface and appropriate routing to forward DNS
-%% request from LAN to DNS_MON sniffer app
+%% DNS_MON calls this API to provision a DNS TUN interface and routing that forwards LAN DNS
+%% requests to the DNS_MON sniffer application.
 -spec get_dns_tun(DnsTunIP :: list()) ->
   {ok, TunRef :: pid()} | {error, Reason :: term()}.
 get_dns_tun(DnsTunIP) when is_list(DnsTunIP) ->

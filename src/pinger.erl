@@ -10,9 +10,9 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%
 %%% @doc
-%%% This is a link state manager FSM. The process is spawned by _netconfig_ for every configured WAN interface.
-%%% It pings a configured host (default is 8.8.8.8) and changed default routing for the interface if the host is not reachable,
-%%% and sends events to SCM2.
+%%% Link state management FSM spawned by netconfig for each configured WAN interface.
+%%% It pings a configured host (default 8.8.8.8), adjusts default routing if the host becomes unreachable,
+%%% and emits state-change events for SCM2.
 %%% @end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -69,9 +69,8 @@
 
 %%--------------------------------------------------------------------
 %% @doc
-%% Creates a gen_statem process which calls Module:init/1 to
-%% initialize. To ensure a synchronized start-up procedure, this
-%% function does not return until Module:init/1 has returned.
+%% Creates the gen_statem process and waits for Module:init/1 to
+%% finish so the caller knows initialization completed successfully.
 %%
 %% @spec start_link() -> {ok, Pid} | ignore | {error, Error}
 %% @end
@@ -119,8 +118,7 @@ init([#{?NAME := Interface, ?PEER := Peer, ?WEIGHT := W} = Options]) ->
 %%--------------------------------------------------------------------
 %% @private
 %% @doc
-%% This function is called by a gen_statem when it needs to find out
-%% the callback mode of the callback module.
+%% Returns the callback mode used by this gen_statem implementation.
 %%
 %% @spec callback_mode() -> atom().
 %% @end
@@ -132,9 +130,8 @@ callback_mode() ->
 %%--------------------------------------------------------------------
 %% @private
 %% @doc
-%% Called (1) whenever sys:get_status/1,2 is called by gen_statem or
-%% (2) when gen_statem terminates abnormally.
-%% This callback is optional.
+%% Invoked when sys:get_status/1,2 runs or when the gen_statem terminates abnormally.
+%% This optional callback is currently disabled.
 %%
 %% @spec format_status(Opt, [PDict, StateName, State]) -> term()
 %% @end
@@ -146,10 +143,8 @@ callback_mode() ->
 %%--------------------------------------------------------------------
 %% @private
 %% @doc
-%% There should be one instance of this function for each possible
-%% state name.  If callback_mode is statefunctions, one of these
-%% functions is called when gen_statem receives and event from
-%% call/2, cast/2, or as a normal process message.
+%% Each state callback handles events received via call/2, cast/2, or
+%% regular process messages when callback_mode is state_functions.
 %%
 %% @spec state_name(Event, From, State) ->
 %%                   {next_state, NextStateName, NextState} |
